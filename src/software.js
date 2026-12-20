@@ -2,11 +2,11 @@ import {city} from './model.js'
 
 // A small orthographic z-buffer for browsers with hardware graphics disabled.
 // It reuses the whole mesh, updating only when the camera or season changes.
-export function software(canvas){
-  const ctx=canvas.getContext('2d',{alpha:false})
+export function software(canvas,transparent=false){
+  const ctx=canvas.getContext('2d',{alpha:transparent,willReadFrequently:true})
   let mesh,background,season,ids
-  function load(index,image){
-    const cityData=city(index)
+  function load(index,image,room=null){
+    const cityData=city(index,room)
     mesh=cityData.mesh
     background=image
     season=index
@@ -17,7 +17,8 @@ export function software(canvas){
     const {w,h,right,up,depth,unit,cx,cy,target}=view
     ctx.imageSmoothingEnabled=false
     ctx.filter=['hue-rotate(15deg)','hue-rotate(-48deg)','none','hue-rotate(-18deg) brightness(1.25)'][season]
-    ctx.drawImage(background,0,0,w,h)
+    if(transparent)ctx.clearRect(0,0,w,h)
+    else ctx.drawImage(background,0,0,w,h)
     ctx.filter='none'
     const im=ctx.getImageData(0,0,w,h)
     const pixels=new Uint32Array(im.data.buffer)
@@ -41,8 +42,8 @@ export function software(canvas){
         v[j]=cy-(x*up[0]+y*up[1]+z*up[2])*unit
         d[j]=x*depth[0]+y*depth[1]+z*depth[2]
       }
-      const l=Math.max(0,Math.ceil(Math.min(...u))),r=Math.min(w-1,Math.floor(Math.max(...u)))
-      const t=Math.max(0,Math.ceil(Math.min(...v))),b=Math.min(h-1,Math.floor(Math.max(...v)))
+      const l=Math.max(0,Math.ceil(Math.min(u[0],u[1],u[2]))),r=Math.min(w-1,Math.floor(Math.max(u[0],u[1],u[2])))
+      const t=Math.max(0,Math.ceil(Math.min(v[0],v[1],v[2]))),b=Math.min(h-1,Math.floor(Math.max(v[0],v[1],v[2])))
       if(l>r || t>b)continue
       const ax=u[1]-u[0],ay=v[1]-v[0],bx=u[2]-u[0],by=v[2]-v[0]
       const area=ax*by-bx*ay
@@ -63,5 +64,9 @@ export function software(canvas){
     }
     ctx.putImageData(im,0,0)
   }
-  return {load,resize,draw,hit:(x,y)=>ids?.[x+y*canvas.width]||0}
+  function ride(view,t,lift){
+    mesh=city(0,null,{t,lift}).mesh
+    draw(view)
+  }
+  return {load,resize,draw,ride,hit:(x,y)=>ids?.[x+y*canvas.width]||0}
 }

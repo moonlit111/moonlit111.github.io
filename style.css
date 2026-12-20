@@ -142,3 +142,37 @@ h2 canvas{width:38px;height:38px}
 @media(max-width:370px){.street .tools #motion{display:none}}
 @media(max-height:520px){.street .street-hint{display:none}}
 @media(max-width:670px){.street .tools .github{display:none}}
+
+.inside .street-hint,.inside #houses,#room-info[hidden],#room-info.concealed{display:none}
+#room-info{position:absolute;top:50%;right:6%;transform:translateY(-50%);width:29%;max-height:58%;overflow:auto;user-select:text;padding:22px 4px;color:#eddfef;font:16px/1.82 system-ui,"Microsoft YaHei",sans-serif;border-top:2px solid #af825a;border-bottom:2px solid #af825a}
+#room-info h3{margin:0 0 8px;font-size:clamp(23px,2.4vw,36px);line-height:1.3;color:#ffdd93}
+#room-info p{margin:14px 0}
+#room-info small{color:#d7c6e8}
+#room-info .actions{display:flex;flex-wrap:wrap;gap:12px}
+#room-info a{color:#ffe7a7;border:1px solid #cd9554;background:#342441;padding:4px 12px}
+#room-info a:hover{color:white;background:#664162}
+@media(min-aspect-ratio:108/100){.inside .view{right:2vw;bottom:2vh}}
+@media(max-aspect-ratio:108/100){
+ #room-info{top:auto;bottom:74px;right:6%;width:88%;max-height:29%;font-size:14px;line-height:1.55;padding:12px 0;transform:none}
+ #room-info h3{font-size:21px;margin:0 0 4px}
+ #room-info p{margin:7px 0}
+ .inside .view{display:flex;bottom:15px}
+ .inside .zoom{flex-direction:row}
+}
+@media(max-height:560px) and (min-aspect-ratio:108/100){#room-info{font-size:13px;width:33%;right:3%;line-height:1.5;padding:6px 0}#room-info p{margin:6px 0}#room-info a{padding:3px 6px}}
+
+
+.season-veil{pointer-events:none}
+#flight{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none}
+#flight[hidden]{display:none}
+.flying .view{z-index:6}
+.flying :is(#sites,#houses,#seasons,#room-info,.street-hint,.hint){opacity:0;pointer-events:none}
+.flying #world,.flying #sites a,.flying #houses a{pointer-events:none}
+#egg{background:#452a55;border-color:#ffc967}
+#egg[aria-pressed=true]{background:#86553e}
+#egg[aria-pressed=true] canvas{transform:rotate(15deg)}
+@media(max-height:560px){
+  .view{gap:7px}
+  .view button,.view .zoom button{width:30px;height:30px}
+  #seasons{left:38%}
+}

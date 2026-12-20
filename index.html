@@ -42,13 +42,16 @@
       <a href="#projects/list" class="frame">项目列表</a>
     </div>
     <nav id="houses" aria-label="项目街的房子" hidden></nav>
+    <aside id="room-info" hidden aria-live="polite"></aside>
     <div id="seasons" class="frame" role="group" aria-label="选择季节">
       <button data-icon="spring" aria-label="春季">春</button>
       <button data-icon="summer" aria-label="夏季">夏</button>
       <button data-icon="fall" aria-label="秋季">秋</button>
       <button data-icon="winter" aria-label="冬季">冬</button>
     </div>
+    <canvas id="flight" hidden></canvas>
     <aside class="view">
+      <button id="egg" class="frame" data-icon="feather" title="彩蛋 · 院长出行" aria-label="彩蛋 · 院长出行" aria-pressed="false"></button>
       <button id="labels" class="frame" data-icon="eye" title="隐藏入口" aria-label="隐藏入口" aria-pressed="true"></button>
       <div class="frame zoom">
         <button id="near" data-icon="plus" title="放大" aria-label="放大"></button>

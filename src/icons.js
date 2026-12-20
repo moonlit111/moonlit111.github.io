@@ -1,5 +1,18 @@
 // Original bitmap glyphs. Each character encodes one square in a 16px icon.
 const art={
+  feather:[
+    '         gggg',
+    '       gywwwg',
+    '      gyywwyg',
+    '     gwwywyg',
+    '    gwwyygg',
+    '    gowywyg',
+    '   gwwywyg',
+    '   gyywgg',
+    '   gygg',
+    '  go',
+    ' g',
+    'g'],
   hat:[
     '         vv    g',
     '      vvppv   gyg',

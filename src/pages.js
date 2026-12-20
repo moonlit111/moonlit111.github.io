@@ -67,7 +67,7 @@ const about=`<article><div class="intro">
   </article><footer>${outside('GitHub 主页',profile)}<a href="#projects">项目工坊</a><a href="#blog">博客书阁</a></footer>`
 function projectList(filter,items=projects){
   return items.filter(p=>filter===0 || Boolean(p.repo)===(filter===1)).map(p=>`<article>
-    <h3>${p.name}</h3>
+    <h3>${items.length===1?p.name:'<a href="#projects/'+p.id+'">'+p.name+' ›</a>'}</h3>
     <small>${p.repo?'公开仓库':'私有项目'}　${p.stack}</small>
     <p>${p.text}</p>
     ${p.repo?`<div class="actions">${outside('查看源码',profile+'/'+p.repo)}${p.live?outside(p.live,'https://moonlit111.github.io/'+p.repo+'/'):''}</div>`:''}
@@ -85,7 +85,16 @@ export function initPages(onScene){
     const street=hash==='projects'||hash.startsWith('projects/')
     const project=projects.find(p=>'projects/'+p.id===hash)
     const section=post?'blog':street?'projects':hash
-    onScene(street)
+    onScene(street,project?.id||null)
+    const details=document.querySelector('#room-info')
+    details.hidden=!project
+    if(project){
+      panel.close()
+      document.title=project.name+' · Moonlit111'
+      details.innerHTML=projectList(0,[project])
+      details.scrollTop=0
+      return
+    }
     if(!Object.hasOwn(titles,section) || hash==='projects'){
       panel.close()
       document.title=street?'项目工坊 · Moonlit111':home
@@ -97,10 +106,7 @@ export function initPages(onScene){
     glyph(heading.firstChild,icon)
     document.title=(post?.title||title)+' · Moonlit111'
     if(section==='about')page.innerHTML=about
-    if(project){
-      document.title=project.name+' · Moonlit111'
-      page.innerHTML=projectList(0,[project])+'<footer><a href="#projects">‹ 回到项目街</a><a href="#projects/list">项目列表</a></footer>'
-    }else if(section==='projects'){
+    if(section==='projects'){
       page.innerHTML=`<div class="filters" role="group" aria-label="项目范围"><button>全部</button><button>公开</button><button>私有</button></div><div id="list"></div><footer>${outside('浏览全部公开仓库',profile+'?tab=repositories')}</footer>`
       const filters=[...page.querySelectorAll('button')]
       filters.forEach((b,i)=>b.onclick=()=>{

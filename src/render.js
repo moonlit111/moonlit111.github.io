@@ -80,6 +80,7 @@ uniform highp sampler2D shadows;
 flat in int kind,houseId;
 uniform float street;
 uniform int selected;
+uniform bool inside;
 uniform int season;
 uniform float time;
 layout(location=0) out vec4 outColor;
@@ -162,9 +163,18 @@ void main(){
       shade+=.25*step(p.y+bias,ceiling);
     }
     c*=mix(vec3(1.),vec3(.69,.73,.89),shade);
-    if(p.y<.3 && p.y>-.1 && kind<8){
+    if(!inside && p.y<.3 && p.y>-.1 && kind<8){
       vec2 cell=vec2(abs(p.x)-4.7,mod(p.z+3.5,7.)-3.5);
       c+=vec3(80,40,9)*exp(-length(cell)*.97);
+    }
+  }
+  if(inside){
+    vec3 room=vec3(p.x,p.y,p.z-13.)*.25;
+    float lantern=length(room-vec3(-2.98,4.35,2.28));
+    float glow=length(room-vec3(-3.62,2.1,3.66));
+    if(kind!=2){
+      c+=vec3(93,56,11)*(exp(-lantern*.64)+exp(-glow*.92));
+      c+=vec3(31,49,78)*exp(-length(room-vec3(-4.4,2.84,3.5))*.51);
     }
   }
   if(street>0.){
@@ -186,6 +196,7 @@ precision highp float;
 uniform sampler2D building,sky;
 uniform vec2 size;
 uniform vec2 shift;
+uniform bool roomBackground;
 uniform int season;
 in vec2 uv;
 out vec4 pixel;
@@ -207,6 +218,7 @@ void main(){
   if(r<.067 && length(m-vec2(.025,-.017))>.054)air=vec3(1.,.945,.707);
   if(r<.058 && length(m-vec2(.025,-.017))>.058)air=vec3(1.,1.,.835);
   air=floor(air*31.+.5)/31.;
+  if(roomBackground)air=air*.31+vec3(.039,.024,.094);
   vec3 c=b.rgb;
   vec3 halo=vec3(0);
   float occlusion=0.;
@@ -226,8 +238,8 @@ void main(){
     c=mix(vec3(dot(c,vec3(.28,.55,.17))),c,1.15);
     c=floor(c*19.+.5)/19.;
   }
-  c+=halo*vec3(1.,.56,.31);
-  c=mix(c,air,smoothstep(.82,1.,1.-uv.y)*.86);
+  c+=halo*vec3(1.,.56,.31)*(roomBackground?.34:1.);
+  if(!roomBackground)c=mix(c,air,smoothstep(.82,1.,1.-uv.y)*.86);
   c*=1.-.59*dot(uv-.5,uv-.5);
   pixel=vec4(floor(c*31.+.5)/31.,1.);
 }`
@@ -283,7 +295,7 @@ export function renderer(canvas){
   }
   texture(3)
   const ids=gl.getParameter(gl.TEXTURE_BINDING_2D)
-  let count,season
+  let count,season,inside
   function resize(w,h){
     canvas.width=w;canvas.height=h
     gl.viewport(0,0,w,h)
@@ -299,9 +311,10 @@ export function renderer(canvas){
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,ids,0)
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
   }
-  function load(index,image){
+  function load(index,image,room=null){
+    inside=!!room
     season=index
-    const {mesh,homes}=city(season)
+    const {mesh,homes}=city(season,room)
     count=mesh.length/7
     gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
     gl.activeTexture(gl.TEXTURE1)
@@ -318,6 +331,7 @@ export function renderer(canvas){
 
   function draw({w,h,right,up,depth,target,unit,cx,cy},time,street=0,selected=0){
     gl.useProgram(main)
+    gl.uniform1i(gl.getUniformLocation(main,"inside"),inside)
     gl.uniform1i(gl.getUniformLocation(main,"selected"),selected)
     gl.uniform1f(gl.getUniformLocation(main,"street"),street)
     gl.uniform1i(gl.getUniformLocation(main,'shadows'),2)
@@ -335,6 +349,7 @@ export function renderer(canvas){
     gl.disable(gl.DEPTH_TEST)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(screen)
+    gl.uniform1i(gl.getUniformLocation(screen,"roomBackground"),inside)
     gl.uniform1i(gl.getUniformLocation(screen,'season'),season)
     gl.uniform1i(gl.getUniformLocation(screen,'building'),0)
     gl.uniform1i(gl.getUniformLocation(screen,'sky'),1)

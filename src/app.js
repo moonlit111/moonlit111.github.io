@@ -1,3 +1,5 @@
+import {software} from './software.js'
+import {initFlight} from './pelican.js'
 import {renderer,camera} from './render.js'
 import {effects,music} from './effects.js'
 import {paintIcons,glyph} from './icons.js'
@@ -36,6 +38,13 @@ function updateMotion(){
 updateMotion()
 $('motion').onclick=()=>{paused=!paused;updateMotion();dirty=true}
 $('labels').onclick=()=>{
+  if(room){
+    const hidden=$('room-info').classList.toggle('concealed')
+    icons('labels','eye',hidden?'显示简介':'隐藏简介')
+    $('labels').setAttribute('aria-pressed',!hidden)
+    dirty=true
+    return
+  }
   const nav=street?$('houses'):$('sites')
   const show=nav.hidden
   nav.hidden=!show
@@ -49,16 +58,17 @@ let gpu
 try{gpu=renderer(canvas)}catch(error){console.error(error)}
 let cpu
 if(!gpu){
-  const {software}=await import('./software.js')
   const fallback=document.createElement('canvas')
   fallback.id='scene'
   canvas.replaceWith(fallback)
   cpu=software(fallback)
 }
+const stopFlight=initFlight($('egg'),$('flight'),camera,software)
 const fx=effects(overlay)
 const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,10.4,27]})
 let state=defaults(),time=1,last=0,dirty=true,w,h,base,view,ready=false
 let season=2,quality=2
+let room=null,streetViewBeforeRoom=null,arrival=0
 let street=false,flight=null,homes,hover=0,streetLight=0
 let returnView=defaults(),lastHit=0
 const houseSigns=signs($('houses'),projects,highlight)
@@ -70,8 +80,38 @@ function highlight(id){
   dirty=true
 }
 function pick(e){
-  if(!street || flight || !ready || !view)return 0
+  if(room || !street || flight || !ready || !view)return 0
   return (gpu||cpu).hit(Math.floor(e.clientX*w/world.clientWidth),Math.floor(e.clientY*h/world.clientHeight))
+}
+function roomView(){
+  const portrait=w/h<1.08
+  const unit=portrait?Math.min(w/55,h/79):Math.min(w*.64/52,h/54)
+  return {yaw:-.61,tilt:.56,zoom:unit/base,focus:[0,10.6,27]}
+}
+function changeScene(active,nextRoom){
+  dissolve?.remove();dissolve=null
+  if(room!==nextRoom){
+    highlight(0)
+    if(!room)streetViewBeforeRoom=street&&!flight?structuredClone(state):streetView(w,h,base)
+    if(!street)goToStreet(true)
+    flight=null
+    document.body.classList.remove('travel')
+    room=nextRoom
+    document.body.classList.toggle('inside',!!room)
+    $('leave').textContent=room?'‹ 回到项目街':'‹ 返回学院'
+    $('houses').hidden=!!room
+    $('room-info').classList.remove('concealed')
+    $('labels').setAttribute('aria-pressed',true)
+    icons('labels','eye',room?'隐藏简介':'隐藏入口')
+    const anchors=(gpu||cpu).load(season,sky,room)
+    if(!room)homes=anchors
+    state=room?roomView():structuredClone(streetViewBeforeRoom)
+    streetLight=room?0:1
+    arrival=paused?0:performance.now()
+    if(!paused)world.animate([{opacity:.06},{opacity:1}],{duration:420,easing:'ease-out'})
+    dirty=true
+  }
+  goToStreet(active)
 }
 function goToStreet(active){
   if(active===street)return
@@ -99,9 +139,8 @@ function goToStreet(active){
 }
 $('leave').onclick=e=>{
   e.preventDefault()
-  history.pushState(null,'',location.pathname+location.search)
-  document.title='Moonlit111 · 月光魔法学院'
-  goToStreet(false)
+  if(room)location.hash='projects'
+  else location.hash=''
 }
 try{
   const saved=localStorage.getItem('moonlit-season')
@@ -123,7 +162,8 @@ function resize(){
   }
   base=Math.min(h/78,w/(ratio<.65?91:99))
   ;(gpu||cpu).resize(w,h)
-  if(street){
+  if(room)state=roomView()
+  else if(street){
     if(flight)flight.to=streetView(w,h,base)
     else state=streetView(w,h,base)
   }
@@ -143,26 +183,49 @@ $('quality').onclick=()=>{
   say(text)
   resize()
 }
+let dissolve
 function seasonTo(i,show=true){
+  if(show && i===season)return
+  if(show && !paused){
+    const previous=document.createElement('canvas')
+    previous.width=w;previous.height=h
+    const ctx=previous.getContext('2d')
+    ctx.drawImage(world.querySelector('#scene'),0,0)
+    if(dissolve){
+      ctx.globalAlpha=Number(getComputedStyle(dissolve).opacity)
+      ctx.drawImage(dissolve,0,0)
+      dissolve.remove()
+    }
+    dissolve=previous
+    previous.className='season-veil'
+    world.insertBefore(previous,overlay)
+    const anim=previous.animate([{opacity:1},{opacity:.83,offset:.29},{opacity:0}],{duration:1380,easing:'ease-in-out',fill:'forwards'})
+    anim.onfinish=()=>{
+      if(dissolve===previous)dissolve=null
+      previous.remove()
+    }
+  }
   season=i
-  homes=(gpu||cpu).load(i,sky)
+  const anchors=(gpu||cpu).load(i,sky,room)
+  if(!room)homes=anchors
   seasons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
-  if(show && !paused)fx.trigger(.5,.6,i,true)
+
   try{localStorage.setItem('moonlit-season',String(i))}catch{}
   dirty=true
 }
 seasons.forEach((b,i)=>b.onclick=()=>{if(ready && i!==season)seasonTo(i)})
 function reset(){
   if(flight)return
-  state=street?streetView(w,h,base):defaults();dirty=true
+  state=room?roomView():street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
 function zoom(factor,x=.5,y=.5){
   if(flight)return
+  dissolve?.remove();dissolve=null
   const before=state.zoom
-  state.zoom=clamp(state.zoom*factor,.22,24)
+  state.zoom=clamp(state.zoom*factor,room?roomView().zoom*.55:.22,24)
   const delta=(1/before-1/state.zoom)/base
-  translateFocus((x-.5)*w*delta,((.5-y)*h+base*1.4)*delta)
+  translateFocus((x-(view?.cx/w||.5))*w*delta,((view?.cy/h||.5)-y)*h*delta)
   dirty=true
 }
 function translateFocus(horizontal,vertical){
@@ -174,7 +237,7 @@ function translateFocus(horizontal,vertical){
   })
 }
 function pivot(){
-  if(!gpu || !ready || !view || state.zoom<1.4)return
+  if(room || !gpu || !ready || !view || state.zoom<1.4)return
   const distance=gpu.pivot(view)
   state.focus=state.focus.map((p,i)=>p+view.depth[i]*distance)
 }
@@ -186,7 +249,8 @@ function move(x,y,pan){
     translateFocus(-x*w/(state.zoom*base),y*h/(state.zoom*base))
   }else{
     state.yaw-=x*4.2
-    state.tilt=clamp(state.tilt+y*2.35,.055,1.48)
+    if(room)state.yaw=clamp(state.yaw,-1.47,-.08)
+    state.tilt=clamp(state.tilt+y*2.35,room?.15:.055,1.48)
   }
   dirty=true
 }
@@ -195,6 +259,7 @@ let travel=0
 world.oncontextmenu=e=>e.preventDefault()
 world.onpointerdown=e=>{
   if(flight)return
+  dissolve?.remove();dissolve=null
   if(!pointers.size && e.button===0 && !e.shiftKey)pivot()
   world.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
@@ -239,6 +304,7 @@ world.addEventListener('wheel',e=>{
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='Escape' && document.body.classList.contains('flying')){stopFlight();return}
   if(e.key==='Escape' && street){$('leave').click();return}
   if(flight)return
   if(e.key.startsWith('Arrow') && !e.repeat && !e.shiftKey)pivot()
@@ -257,6 +323,7 @@ window.addEventListener('keydown',e=>{
 
 const sites=[[-28,12,22],[0,20,37],[28,11,22]]
 function placeLabels(){
+  if(room)return
   if(street){houseSigns.position(homes,view);return}
   if($('sites').hidden)return
   const width=world.clientWidth,height=world.clientHeight
@@ -292,11 +359,22 @@ function tick(now){
       document.body.classList.remove('travel')
     }
   }
-  if(!ready||(!dirty && (paused || $('panel').open || dt<1/31)))return
+  let approach=0
+  if(arrival){
+    const t=paused?1:clamp((now-arrival)/700,0,1)
+    approach=(1-t)**3
+    if(t>=1)arrival=0
+    dirty=true
+  }
+  if(!ready||(!dirty && (document.body.classList.contains("flying") || paused || $('panel').open || dt<1/31)))return
   last=now
   if(!paused)time+=dt
   if(dirty){
-    view=camera(w,h,state.yaw,state.tilt,base*state.zoom,w*.5,h*.5+base*1.4,state.focus)
+    const shift=room&&!$('room-info').classList.contains('concealed')
+    const portrait=w/h<1.08
+    const cx=w*(shift&&!portrait?.33:.5)
+    const cy=shift?(portrait?h*.398:h*.52):h*.5+base*1.4
+    view=camera(w,h,state.yaw-.22*approach,state.tilt,base*state.zoom*(1+.23*approach),cx,cy,state.focus)
     placeLabels()
     cpu?.draw(view)
     dirty=false
@@ -307,7 +385,8 @@ function tick(now){
     const [x,y]=view.project(...p)
     return [x*sx,y*sy]
   }}
-  fx.draw(effectsView,time,paused?0:dt,season)
+  if(room)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
+  else fx.draw(effectsView,time,paused?0:dt,season)
   if(flight)passage(overlay,effectsView,flight.progress)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false})
@@ -321,5 +400,5 @@ if(!gpu){
 resize()
 seasonTo(season,false)
 ready=true
-initPages(goToStreet)
+initPages(changeScene)
 requestAnimationFrame(tick)

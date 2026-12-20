@@ -1,12 +1,16 @@
+import {makeRide} from './pelican.js'
+import {installSeason} from './seasons.js'
+import {makeRoom} from './rooms.js'
+
 // The avenue runs along +Z. One unit is about one metre.
-export function city(season) {
+export function city(season,room=null,ride=null) {
   let cursor=0,building=0
   const homes=[]
   let seed = 113
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
   const {sin,cos,PI}=Math, tau=2*PI
-  const vertices=new Float32Array(3500000), smoke=[]
+  const vertices=new Float32Array(ride?240000:3500000), smoke=[]
   const ink=0x18152d, wood=0x462641, stone=0x99809a, rim=0xa87369, gold=0xffbb58
   const slate=0x343376, roof=0x5355b3, snow=season===3
   const leafColors=[[0xf08db0,0xffbbcd,0xad4f90],[0x3e986e,0x82c956,0x1b5b65],
@@ -243,6 +247,10 @@ export function city(season) {
           box(side*(r+.56)*k,b+.26-k*(b+.58-h),d/2,.14,.12,d+1.5,snow?0xd4e6ff:0x442d53)
         }
         box(side*(r+.5),h-.29,d/2,.29,.26,d+1.68,wood)
+        if(snow)for(let k=0;k<12;k++){
+          const length=.32+.63*(.5+.5*sin(k*21))
+          cone(side*(r+.56),h-.19-length,-.34+k*.56,.019,length,.142,0xbce7ff,5)
+        }
         local(side*r*.67,d*.69,side*PI/2,()=>{
           const bottom=h+1.18
           box(0,bottom,.45,1.76,1.65,1.51,0xbf8467,1)
@@ -304,6 +312,18 @@ export function city(season) {
         box(x+dx+u*f,dy+v*f,z+dz+(rand()-.5)*f,r,r*.79,r,leafColors[v>.4?1:v<-.46?2:0],5)
       }
     }
+  }
+  if(ride){
+    makeRide(ride,{box,cone,beam,face,local})
+    if(cursor>vertices.length)throw Error("Ride capacity exceeded")
+    return {mesh:vertices.subarray(0,cursor)}
+  }
+  if(room){
+    scale=4
+    oz=3.25
+    makeRoom(room,{box,cone,arch,wall,local,face,beam,rand,pick})
+    if(cursor>vertices.length)throw Error('Room vertex capacity exceeded')
+    return {mesh:vertices.subarray(0,cursor),homes}
   }
   // Great hall, flanking keeps, distant bell towers.
   scale=.71;dy=2.8
@@ -585,6 +605,7 @@ export function city(season) {
     box(x,y-.34,z,.15,.37,.15,0xc33833,26)
     box(x,y-.7,z,.066,.16,.066,0xffcc66,26)
   }
+  installSeason(season,{box,cone,local,rand,pick,face})
   // Every apprentice is a low-poly figure. The vertex shader drives each gait.
   for(const i of [1,3,6,8,11,14,23,26,32,35,40]){
     const m=50+i, tint=pick([0x4a38ad,0x59237d,0xbc313e,0x1e6883,0x263874,0x973269])
