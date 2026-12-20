@@ -1,3 +1,4 @@
+import {pickBase} from './actors.js'
 import {dimensions} from './rooms.js'
 import {forecast} from './weather.js'
 import {academyClock} from './clock.js'
@@ -110,8 +111,9 @@ function highlight(id){
   dirty=true
 }
 function pick(e){
-  if(room || !street || flight || !ready || !view)return 0
-  return (gpu||cpu).hit(Math.floor(e.clientX*w/world.clientWidth),Math.floor(e.clientY*h/world.clientHeight))
+  if(room || flight || !ready || !view || showStart!==null)return 0
+  const id=(gpu||cpu).hit(Math.floor(e.clientX*w/world.clientWidth),Math.floor(e.clientY*h/world.clientHeight))
+  return (street||id>=pickBase)?id:0
 }
 function roomView(){
   const portrait=w/h<1.08
@@ -180,27 +182,38 @@ try{
   const saved=localStorage.getItem('moonlit-season')
   if(['0','1','2','3'].includes(saved))season=Number(saved)
 }catch{}
-const sizes=[220,385,Infinity]
-function resize(){
+const sizes=[220,385,Infinity,Infinity]
+const presets=['复古','标准','高清','极度高清']
+function resize(preserve=false){
   const ratio=world.clientWidth/world.clientHeight
   // Snap each source pixel to a whole square of physical display pixels.
   const dpr=window.devicePixelRatio || 1
   const side=sizes[quality]
   const target=Math.min(side*1.62,side/Math.min(1,ratio))
-  const step=quality===2?1:Math.max(1,Math.round(world.clientHeight*dpr/target))
-  h=Math.ceil(world.clientHeight*dpr/step)
-  w=Math.ceil(world.clientWidth*dpr/step)
+  const step=quality>=2?1:Math.max(1,Math.round(world.clientHeight*dpr/target))
+  const nativeW=Math.ceil(world.clientWidth*dpr/step),nativeH=Math.ceil(world.clientHeight*dpr/step)
+  // UHD renders at up to twice the native resolution on each axis. Bound
+  // offscreen storage on high-density screens and respect driver limits.
+  const extra=quality===3?Math.min(2,Math.sqrt(8294400/(nativeW*nativeH))):1
+  const scale=Math.min(Math.max(1,extra),(gpu?.limit||8192)/Math.max(nativeW,nativeH))
+  w=Math.round(nativeW*scale);h=Math.round(nativeH*scale)
   for(const layer of world.querySelectorAll('canvas')){
-    layer.style.width=w*step/dpr+'px'
-    layer.style.height=h*step/dpr+'px'
+    layer.style.width=nativeW*step/dpr+'px'
+    layer.style.height=nativeH*step/dpr+'px'
+    layer.style.imageRendering=scale>1?'auto':'pixelated'
   }
   base=Math.min(h/78,w/(ratio<.65?91:99))
-  ;(gpu||cpu).resize(w,h)
-  if(room)state=roomView()
-  else if(street){
+  ;(gpu||cpu).resize(w,h,quality===3)
+  const button=$('quality')
+  button.dataset.level=['LO','SD','HD','UHD'][quality]
+  button.title='画质 · '+presets[quality]+' · '+w+' × '+h
+  button.setAttribute('aria-label',button.title+'，切换至'+presets[(quality+1)%4])
+  if(!preserve && room)state=roomView()
+  else if(!preserve && street){
     if(flight)flight.to=streetView(w,h,base)
     else state=streetView(w,h,base)
   }
+  overlay.style.imageRendering='pixelated'
   // Particle sprites retain their own pixel grid, independent of geometry.
   const fxStep=Math.max(1,Math.round(world.clientHeight*dpr/420))
   overlay.width=Math.ceil(world.clientWidth*dpr/fxStep)
@@ -209,13 +222,12 @@ function resize(){
   overlay.style.height=overlay.height*fxStep/dpr+'px'
   dirty=true
 }
-window.addEventListener('resize',resize)
+window.addEventListener('resize',()=>resize())
 $('quality').onclick=()=>{
-  quality=(quality+1)%3
-  const text='像素精细度 · '+['复古','标准','原生高清'][quality]
-  $('quality').title=text
-  say(text)
-  resize()
+  quality=(quality+1)%4
+  dissolve?.remove();dissolve=null
+  resize(true)
+  say($('quality').title)
 }
 let dissolve
 function seasonTo(i,show=true){
@@ -289,12 +301,15 @@ function move(x,y,pan){
   dirty=true
 }
 const pointers=new Map()
-let travel=0
+let travel=0,pressed=0
 world.oncontextmenu=e=>e.preventDefault()
 world.onpointerdown=e=>{
   if(flight)return
   dissolve?.remove();dissolve=null
-  if(!pointers.size && e.button===0 && !e.shiftKey)pivot()
+  if(!pointers.size && e.button===0){
+    pressed=pick(e)
+    if(!e.shiftKey)pivot()
+  }
   world.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
   travel=pointers.size===1?0:99
@@ -325,8 +340,15 @@ world.onpointermove=e=>{
 world.onpointerleave=()=>highlight(0)
 world.onpointerup=e=>{
   if(travel<5 && e.button===0 && pointers.has(e.pointerId)){
-    const id=pick(e)
-    if(id)location.hash='projects/'+projects[id-1].id
+    // Moving students may leave the pixel between press and release.
+    const id=pressed>=pickBase?pressed:pick(e)
+    if(id>=pickBase){
+      if(!paused){
+        const scene=gpu||cpu
+        scene.greet(id,time)
+        dirty=true
+      }else say('动画已暂停，播放后可打招呼')
+    }else if(id)location.hash='projects/'+projects[id-1].id
     else if(!paused && !street)fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
   }
   pointers.delete(e.pointerId)
@@ -418,14 +440,14 @@ function tick(now){
   if(showStart!==null){
     const normal=room?camera(w,h,-.236,.54,base,w*.5,h*.5,defaults().focus):view
     const show=launch((now-showStart)/1000,normal,(gpu||cpu).lid,$('flight'))
-    cpu?.draw(show.view,light,climate,show)
+    cpu?.draw(show.view,light,climate,show,time)
     gpu?.draw(show.view,time,0,0,light,climate,show)
     overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
     dirty=false
     return
   }
   if(cpu && (dirty || now-lastCpu>850)){
-    cpu.draw(view,light,climate)
+    cpu.draw(view,light,climate,null,time)
     lastCpu=now
   }
   dirty=false

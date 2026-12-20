@@ -18,6 +18,10 @@ export function resident(g,x,z,yaw,seat,tint,role){
     cap(0,hip-.06,.55,.72,.375,tint,0)
     cap(0,hip+.05,.54,.054,.531,brass,0)
     box(0,hip+.08,-.401,.41,.54,.16,role%2?ink:cream)
+    box(0,hip+.19,.416,.55,.093,.049,brass)
+    box(0,hip+.29,.401,.18,.22,.076,cream)
+    box(0,hip+.351,.445,.106,.097,.036,tint)
+    for(const e of [-1,1])box(e*.302,hip+.23,.301,.05,.355,.12,brass)
     for(let i=0;i<3;i++)box(.04,hip+.18+.135*i,-.493,.062,.054,.062,brass)
     cap(0,neck-.23,.48,.19,.334,cream)
     box(0,neck-.17,-.44,.15,.15,.105,brass,32)
@@ -29,8 +33,9 @@ export function resident(g,x,z,yaw,seat,tint,role){
     for(const a of [-1,1]){
       box(a*.4,head+.11,-.18,.105,.52,.33,hair,32)
       box(a*.436,head+.21,-.055,.084,.144,.146,skin,32)
-      box(a*.175,head+.263,-.382,.102,.127,.056,ink,32)
-      box(a*.175,head+.343,-.418,.043,.037,.018,cream,32)
+      box(a*.175,head+.263,-.382,.102,.127,.056,ink,35)
+      box(a*.175,head+.343,-.418,.043,.037,.018,cream,35)
+      box(a*.184,head+.441,-.38,.16,.031,.059,hair,32)
       box(a*.24,head+.17,-.378,.12,.065,.028,0xec6c57,32)
       box(a*.26,head+.52,-.334,.26,.19,.17,hair,32)
       if(role===2||role===3||role===4){
@@ -55,6 +60,7 @@ export function resident(g,x,z,yaw,seat,tint,role){
       box(0,head+.85,.13,.48,.09,.38,brass,32)
     }else{
       cap(0,head+.64,.66,.085,.67,tint)
+      cap(0,head+.721,.672,.012,.006,tint)
       cap(0,head+.72,.48,.28,.36,tint)
       cap(0,head+.77,.487,.088,.45,brass)
       cap(0,head+.99,.37,.45,.04,tint)
@@ -62,12 +68,15 @@ export function resident(g,x,z,yaw,seat,tint,role){
     }
     // Cuffed sleeves and independently moving hands.
     for(const a of [-1,1]){
-      const m=a>0?33:34, level=hip+(role===0?.34:role===1?.79:role===6||role===8?.67:.57)
-      const reach=role===1?1.55:role===0?.96:role===7?.65:1.13
+      const m=a>0?33:34, level=hip+(role===0?.55:role===1?.79:role===6||role===8?.79:role===7?.9:role===5?.91:.67)
+      const reach=role===1?1.55:role===0?.96:role===7?1.07:1.13
       box(a*.433,hip+.36,-.06,.273,.34,.34,tint)
       box(a*.433,level-.12,-reach*.47,.221,.215,reach*.84,tint,m)
       box(a*.433,level-.13,-reach*.85,.235,.24,.14,cream,m)
       box(a*.433,level-.077,-reach,.19,.17,.215,skin,m)
+      box(a*.338,level-.015,-reach,.084,.091,.126,skin,m)
+      if(role===7&&a===1)box(a*.433,level-.088,-reach-.071,.057,.43,.044,brass,m)
+      if(role===0&&a===1)box(a*.433,level-.136,-reach-.166,.102,.11,.122,0xf35f48,m)
       if(role===0)box(a*.433,level-.08,-reach-.142,.059,.19,.063,brass,m)
       if((role===6||role===8)&&a>0)box(a*.433,level-.09,-reach-.134,.16,.092,.16,role===6?ink:cream,m)
     }

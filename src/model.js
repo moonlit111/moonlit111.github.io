@@ -1,3 +1,6 @@
+import {shopTrim,clockTrim} from './ornaments.js'
+import {cast} from './actors.js'
+import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
 import {installSeason} from './seasons.js'
 import {makeRoom} from './rooms.js'
@@ -11,7 +14,7 @@ export function city(season,room=null,ride=null) {
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
   const {sin,cos,PI}=Math, tau=2*PI
-  const vertices=new Float32Array(ride?640000:3500000), smoke=[]
+  const vertices=new Float32Array(ride?640000:room?680000:4300000), smoke=[]
   const ink=0x18152d, wood=0x462641, stone=0x99809a, rim=0xa87369, gold=0xffbb58
   const slate=0x343376, roof=0x5355b3, snow=season===3
   const leafColors=[[0xf08db0,0xffbbcd,0xad4f90],[0x3e986e,0x82c956,0x1b5b65],
@@ -48,7 +51,7 @@ export function city(season,room=null,ride=null) {
     face([[r,y,a],[r,y,b],[r,t,b],[r,t,a]],col,1.1,m)
     face([[l,y,a],[l,y,b],[l,t,b],[l,t,a]],col,.64,m)
     face([[l,t,a],[r,t,a],[r,t,b],[l,t,b]],col,1.38,m)
-    if(y>3)face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
+    if(y>3||m>=1000)face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
   }
   // Polygonal towers and swept spires, with highlights along the facets.
   function cone(x,y,z,r,h,rt,col,n=10,m=0){
@@ -187,6 +190,7 @@ export function city(season,room=null,ride=null) {
     hand(x,y,z-.33,r*.75,.25,17)
     hand(x,y,z-.43,r*.54,.35,18)
     disc(.29,.57,gold,2)
+    clockTrim({box,beam},x,y,z,r)
   }
   // Half-timbered gables with projecting upper floors, shingles and shop fittings.
   function house(x,z,a,w,h,paint,tiles,style){
@@ -253,6 +257,7 @@ export function city(season,room=null,ride=null) {
       glass(0,1.37,-.35,.67,1,true)
       box(.38,1.1,-.48,.13,.13,.11,gold,2)
       const fabric=[0xbe293c,0x287a86,0x782d90,0xa53156,0x225688][style]
+      shopTrim({box,face,beam},building,h,w,fabric,snow)
       for(let j=0;j<11;j++){
         const l=-r+j*w/11,t=l+w/11
         const color=j%2===0?fabric:0xffbe83
@@ -484,18 +489,26 @@ export function city(season,room=null,ride=null) {
   // Canal with falls and cobbled bridges. Animated strips flow down the cliffs.
   for(const a of [-1,1]){
     const x=a*19
-    box(x,-.1,21,5,.22,31,0x2d93c7,7)
+    if(snow)frozenCanal(x,{box,cone,face})
+    else box(x,-.1,21,5,.22,31,0x2d93c7,7)
     for(let i=0;i<17;i++){
       const u=x+i*.3-2.4
       const end=27+rand()*9,top=27-30*Math.sqrt(1-u*u/1764)-.45
+      const thickness=.33+rand()*.62,color=pick([0x46e0fc,0x36a5ec,0x2f80dc,0x217bc8]),foam=rand()*.53
+      if(snow)continue // Keep the scenery seed aligned across seasons.
       box(u,-.04,(top+7)/2,.32,.18,7.1-top,0x2b83bd,7)
-      box(u,-end,top,.32,end+.1,.33+rand()*.62,pick([0x46e0fc,0x36a5ec,0x2f80dc,0x217bc8]),8)
-      box(u,.1,top,.31,rand()*.53,.41,0x8be7fa,2)
+      box(u,-end,top,.32,end+.1,thickness,color,8)
+      box(u,.1,top,.31,foam,.41,0x8be7fa,2)
     }
     for(let z of [14,29]){
       box(x,.19,z,7.3,.38,4,0x8c7597,1)
       for(const b of [-1,1]){
         box(x,.6,z+1.91*b,7,.54,.27,stone,1)
+        for(let j=-3;j<=3;j++){
+          const u=x+j*.93,v=z+1.91*b
+          box(u,1.108,v,.54,.109,.417,snow?0xdceaff:rim,1)
+          box(u,.79,v+.143*b,.235,.186,.025,0xcc905b)
+        }
         for(const c of [-1,1])lamp(x+3*c,z+1.91*b,1)
       }
     }
@@ -563,6 +576,16 @@ export function city(season,room=null,ride=null) {
       box(0,1.13,.37,.57,.88,.53,slate)
       box(0,2,.37,.6,.58,.6,0xffbb79)
       box(0,2.54,.37,.7,.13,.69,wood)
+      for(const e of [-1,1]){
+        box(e*.13,2.25,.067,.071,.114,.024,ink)
+        box(e*.287,2.34,.135,.092,.211,.18,wood)
+        box(e*.331,1.44,.252,.16,.431,.226,accent)
+        box(e*.331,1.427,.078,.15,.176,.324,0xffbb79)
+      }
+      box(0,1.808,.087,.58,.107,.12,gold)
+      box(0,1.298,.073,.38,.487,.087,0xffdb89)
+      cone(0,2.654,.37,.272,.22,.21,accent,8)
+      cone(0,2.874,.37,.211,.046,.001,gold,8)
     })
   }
   for(const a of [-1,1]){
@@ -590,7 +613,7 @@ export function city(season,room=null,ride=null) {
   }
   // Ornamental fountain with a levitating crystal
   cone(0,.1,13,2.85,.61,2.98,stone,16)
-  cone(0,.71,13,3,.14,.02,0x4ccbec,16,7)
+  cone(0,.71,13,3,snow?.06:.14,.02,snow?0x88ddff:0x4ccbec,24,snow?36:7)
   cone(0,.7,13,1.15,1,.45,slate)
   cone(0,1.7,13,.56,.39,1.33,gold)
   for(let i=0;i<24;i++)local(0,13,tau*i/24,()=>{
@@ -598,7 +621,8 @@ export function city(season,room=null,ride=null) {
     if(i%3===0){
       cone(0,.9,-2.88,.18,.4,.31,slate,6)
       cone(0,1.3,-2.88,.25,.35,0,0x93f1ff,6,2)
-      for(let j=0;j<9;j++){
+      if(snow)frozenJet({cone,box})
+      else for(let j=0;j<9;j++){
         const t=j/9
         box(0,1.86+1.75*t-2.85*t*t,-1.02-1.42*t,.12,.17,.2,0x80e4ff,7)
       }
@@ -637,43 +661,8 @@ export function city(season,room=null,ride=null) {
     box(x,y-.7,z,.066,.16,.066,0xffcc66,26)
   }
   installSeason(season,{box,cone,local,rand,pick,face})
-  // Every apprentice is a low-poly figure. The vertex shader drives each gait.
-  for(const i of [1,3,6,8,11,14,23,26,32,35,40]){
-    const m=50+i, tint=pick([0x4a38ad,0x59237d,0xbc313e,0x1e6883,0x263874,0x973269])
-    for(const sign of [-1,1]){
-      box(sign*.2,0,0,.29,.53,.32,ink,m)
-      box(sign*.42,.61,0,.23,.54,.32,tint,m)
-    }
-    cone(0,.29,0,.56,.98,.31,tint,8,m)
-    box(0,1.22,0,.82,.78,.74,0xffbb77,m)
-    box(0,1.89,0,.87,.19,.83,wood,m)
-    box(0,1.45,.37,.83,.47,.12,wood,m)
-    box(0,1.13,0,.71,.18,.69,gold,m)
-    // Hair, boots, scarf tails, brass clasps and wand.
-    for(const e of [-1,1]){
-      box(e*.18,1.55,-.39,.103,.15,.04,ink,m)
-      box(e*.364,1.67,-.34,.12,.32,.13,wood,m)
-      box(e*.425,.51,-.07,.17,.18,.23,0xffbf8a,m)
-      box(e*.177,.02,-.04,.27,.18,.38,ink,m)
-    }
-    box(.155,.78,.39,.2,.41,.18,gold,m)
-    box(0,1,-.38,.14,.14,.12,gold,m)
-    cone(0,.29,0,.578,.096,.55,0xd78f55,8,m)
-    if(i%3===0){
-      box(.478,.5,-.22,.066,.89,.071,wood,m)
-      box(.478,1.39,-.22,.14,.19,.14,0x94faff,m)
-    }
-    if(i%4){
-      cone(0,2,0,.78,.16,.51,ink,8,m)
-      cone(0,2.14,0,.53,.74,.02,tint,8,m)
-    }
-    if(i<40)box(0,-.013,0,.91,.01,.75,0x392547,m)
-    else{
-      box(0,.31,0,.125,.11,3.1,rim,m)
-      for(let u=-2;u<=2;u++)box(u*.095,.29,1.63,.085,.22,1.32-.09*Math.abs(u),0xdd9057,m)
-    }
-  }
+  const actors=cast(season,{box,cone,face})
   if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
   lid.rest=vertices.slice(lid.start,lid.end)
-  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid}
+  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid,actors}
 }

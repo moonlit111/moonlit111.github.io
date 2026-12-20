@@ -7,6 +7,14 @@ export const dimensions={
   gomoku:[9.5,7.5,5.5], harmony:[13,8,7]
 }
 
+// The anchor is shared with the head and hand animation in the renderer.
+export const seats={
+  beads:[-.38,.65,Math.PI,1],piano:[.68,2.54,Math.PI-.07,1],
+  deskmate:[.42,1.72,Math.PI,1],sql:[.42,1.72,Math.PI,1],
+  aegis:[.42,1.72,Math.PI,1],pinball:[.01,.22,Math.PI-.22,0],
+  gomoku:[.21,.75,Math.PI-.06,.4],harmony:[-1.42,4.73,.36,0]
+}
+export const roles=['beads','piano','deskmate','aegis','sql','pinball','gomoku','harmony']
 // Cutaway rooms are built entirely from geometry in local units. The open
 // sides face +X and -Z. A project may place props anywhere on the work floor.
 export function makeRoom(id,g){
@@ -16,7 +24,7 @@ export function makeRoom(id,g){
         paper=0xffdfa1,milk=0xfff3d9,brass=0xc87b32,blue=0x57ddfb
   const colors=[0xd64b66,0x762e68,0x29837d,0x3058a4,0x26806c,0x963c8c,0xac323d,0xa84841]
   const timber=[0x9d5034,0x67313a,0x7d463c,0x44405d,0x744038,0x4e3059,0x723031,0xbd6f46]
-  const index=['beads','piano','deskmate','aegis','sql','pinball','gomoku','harmony'].indexOf(id)
+  const index=roles.indexOf(id)
   const accent=colors[index],trim=timber[index]
   const books=[0x269683,0xb33f4a,0x4768a1,0x9a5aaa,0xb47549,0x638d44,0xd78f32]
   function cylinder(x,y,z,r,h,color,n=12,m=0){
@@ -254,13 +262,7 @@ export function makeRoom(id,g){
   }
 
 
-  const places={
-    beads:[-.38,.65,Math.PI,1],piano:[.68,2.54,Math.PI-.07,1],
-    deskmate:[.42,1.72,Math.PI,1],sql:[.42,1.72,Math.PI,1],
-    aegis:[.42,1.72,Math.PI,1],pinball:[.01,.22,Math.PI-.22,0],
-    gomoku:[.21,.75,Math.PI-.06,.4],harmony:[-1.42,4.73,-.36,0]
-  }
-  resident(g,...places[id],accent,index)
+  resident(g,...seats[id],accent,index)
   if(id==='gomoku')resident(g,.535,6.17,-.06,.4,0x346170,8)
   if(id==='piano'){
     // Upright piano with 52 natural keys, ebony keys in groups of two and three, pedals and sheet music.
@@ -279,7 +281,7 @@ export function makeRoom(id,g){
       box(0,1.45,-.48,5.34,.16,.89,ebony)
       for(let i=0;i<52;i++){
         const x=(i-25.5)*.094
-        box(x,1.61,-.5,.089,.129,.73,milk)
+        box(x,1.61,-.5,.089,.129,.73,milk,i===20?39:i===30?40:0)
         if(![1,4].includes(i%7) && i<51)box(x+.048,1.74,-.32,.059,.128,.42,0x1b1129)
       }
       for(let i=-1;i<=1;i++)box(i*.19,.22,-.28,.115,.08,.6,gold)
@@ -376,7 +378,10 @@ export function makeRoom(id,g){
         cylinder(x,2.25,z,.21,.03,milk)
       }
       for(let j=0;j<35;j++)box((rand()-.5)*2.65,1.95,(rand()-.5)*3.2,.051,.035,.057,pick([blue,gold,milk]),2)
-      cylinder(.78,1.96,-.63,.153,.18,milk)
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/6,b=(i+1)*Math.PI/6
+        cone(0,2.084-.131*Math.cos(a),0,.131*Math.sin(a),.131*(Math.cos(a)-Math.cos(b)),.131*Math.sin(b),0xb4e7fa,12,41)
+      }
       box(0,1.68,2.11,3.58,2.57,.44,edge)
       wall(0,2.14,1.88,3.18,1.85,0x1c2048)
       for(let i=-6;i<=6;i++){

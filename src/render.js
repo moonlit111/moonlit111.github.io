@@ -1,3 +1,4 @@
+import {roles,seats} from './rooms.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
 import {city} from './model.js'
@@ -9,6 +10,9 @@ layout(location=2) in float surface;
 uniform vec3 rightAxis,upAxis,depthAxis,origin;
 uniform vec4 lens;
 uniform float time,hour;
+uniform highp sampler2D poses;
+uniform vec3 seated;
+uniform int activity;
 out vec3 p,col;
 flat out int kind,houseId;
 void main(){
@@ -23,46 +27,60 @@ void main(){
     vec2 center=vec2(0.,2.8+.71*18.3);
     p.xy=center+mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(p.xy-center);
   }
-  if(kind==32)p.y+=.067*sin(time*1.65);
-  if(kind==33 || kind==34){
-    float beat=sin(time*4.25+(kind==33?0.:2.6));
-    p.y+=beat*.102;
-    p.x+=.049*sin(time*1.33);
+  if(activity>=0 && kind>=32 && kind<=41){
+    bool opponent=activity==6 && p.z>26.84;
+    vec3 seat=opponent?vec3(2.14,6.048,37.68):seated;
+    float u=time+(opponent?3.1:0.);
+    bool rightHand=kind==33||kind==39;
+    float beat=sin(u*5.6+(rightHand?0.:2.12));
+    if(kind==32 || kind==35){
+      float glance=.165*sin(u*1.13)+.081*sin(u*.5);
+      if(activity==7)glance+=.33*cos(time*.91);
+      if(kind==35)p.y=mix(p.y,seat.y,.92*smoothstep(.987,1.,cos(u*1.653)));
+      p.xz=seat.xz+mat2(cos(glance),sin(glance),-sin(glance),cos(glance))*(p.xz-seat.xz);
+      p.y+=.051*sin(u*1.65)+.043*sin(u*3.46)*float(activity==1);
+    }else if(kind==33||kind==34){
+      if(activity==0){
+        float reach=.5+.5*sin(u*1.75);
+        p.y+=.56*sin(reach*3.14159);
+        p.x+=.35*reach;
+        p.z+=rightHand?.97*reach:.18*reach;
+      }else if(activity==1){
+        p.y+=.17*beat+.049;
+        p.x+=.175*sin(u*2.4);
+      }else if(activity==6){
+        float play=smoothstep(-.12,.84,sin(u))*float(rightHand);
+        p.y+=.37*sin(play*3.14);
+        p.z+=(opponent?-1.:1.)*play*1.69;
+      }else if(activity==7){
+        p.x+=.183*sin(u*3.5);
+        p.z+=.148*cos(u*5.);
+      }else{
+        p.y+=.11*sin(u*(activity==5?4.3:8.4)+float(kind)*2.76);
+        p.x+=.125*sin(u*1.9);
+      }
+    }else if(kind==39||kind==40){
+      p.y-=.183*smoothstep(.57,.91,-beat);
+    }else if(kind==41){
+      float a=fract(time*.427);
+      vec2 q=mix(vec2(-.85,-1.15),vec2(.95,-.58),1.-abs(a*2.-1.));
+      q.y+=.45*(1.-abs(fract(a*3.)*2.-1.));
+      p.xz+=4.*mat2(.9759,-.2182,.2182,.9759)*q;
+    }
   }
-  if(kind==35)p.y+=.081*sin(time*2.15);
   if(kind==19)p.y+=.32*sin(time*1.6)+.36*sin(time*1.25+p.x*1.24+p.z);
   if(kind==26){
     p.y+=.61*sin(time*.49+point.x*.33);
     p.x+=.6*cos(time*.62+point.z*.12);
   }
-  if(kind>=50){
-    float i=surface-50., v=time*.89+i*9.67;
-    float d=mod(v,44.);
-    float a=3.14159*step(22.,d);
-    vec3 loc=vec3((2.*mod(i,2.)-1.)*(3.46+.42*mod(i,3.)),.08,2.+abs(22.-d));
-    // Lanes diverge around the fountain. Uniform spacing avoids bunching.
-    float direction=d<22.?1.:-1.;
-    loc.x=(2.*mod(i,2.)-1.)*(2.14+direction*.83+1.6*exp(-abs(loc.z-13.)*.25));
-    if(i>=20.){
-      float f=mod(i,2.)*2.-1.;
-      a=-f*1.5708+3.14159*step(22.,d);
-      loc=vec3(f*(3.75+.51*abs(22.-d)),.08,(mod(i,4.)>=2.?31.:12.7)+direction*.45);
-      if (i>=30.) {
-        loc.x=f*(16.45+.245*abs(22.-d));
-        loc.z=(mod(i,4.)>=2.?29.:14.)+direction*.67;
-        loc.y=.62;
-      }
-    }
-    if(i>=40.){
-      a=v*.075+3.14159;
-      loc=vec3(-cos(a)*36.,16.+sin(a*4.+i)*3.,27.-sin(a)*27.);
-    }else if(point.y<=.54 && paint.r<35. && point.y>=0.) {
-      p.z+=sign(p.x)*sin(v*5.)*.2;
-    }
-    if(p.y>.15)p.y+=.069*abs(sin(v*5.));
-    p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;
-    p*=vec3(1.17,1.04,1.17);
-    p+=loc;
+  if(surface>=1000.){
+    int j=int(surface)-1000;
+    vec4 q=vec4(point,1.);
+    p=vec3(dot(texelFetch(poses,ivec2(0,j),0),q),
+           dot(texelFetch(poses,ivec2(1,j),0),q),
+           dot(texelFetch(poses,ivec2(2,j),0),q));
+    houseId=int(texelFetch(poses,ivec2(3,j),0).x);
+    kind=48;
   }
   vec3 v=p-origin;
   gl_Position=vec4(vec2(dot(rightAxis,v),dot(upAxis,v))*lens.xy+lens.zw,dot(depthAxis,v)/135.,1.);
@@ -74,7 +92,7 @@ layout(location=2) in float surface;
 uniform vec2 shear;
 void main(){
   gl_Position=vec4((point.xz-vec2(0.,27.)+shear*point.y)/68.,-point.y/65.,1.);
-  if(int(surface)%100>=8)gl_Position=vec4(2.,2.,2.,1.);
+  if(surface>=1000. || int(surface)%100>=8)gl_Position=vec4(2.,2.,2.,1.);
 }`
 const frag = `#version 300 es
 precision highp float;
@@ -101,7 +119,7 @@ float hash(vec2 p){
 }
 void main(){
   if(kind==31 && p.y<cut)discard;
-  if(mirror && (p.y<.16 || kind==7 || kind==8))discard;
+  if(mirror && (p.y<.17 || kind==7 || kind==8 || kind==36))discard;
   vec3 c=col;
   float x=abs(p.x), z=p.z;
   float day=light.x, night=light.y, dusk=light.z, lamps=light.w;
@@ -143,6 +161,14 @@ void main(){
       c=mix(vec3(67.,102.,154.)+vec3(54.,59.,66.)*texel.b,c,on);
       spec=.84*(1.-on);
     }
+  }else if(kind==36 || kind==37 || kind==38){
+    // Frost patterns are fixed to the crystal faces, even during rainfall.
+    float vein=abs(fract(uv.x*1.76+uv.y*.34+texel.b*.8)-.5);
+    float facets=floor(5.*texel.b)/5.;
+    c*=.72+.29*facets;
+    if(kind!=38)c+=vec3(51,54,60)*(.26+smoothstep(.467,.5,vein));
+    if(kind==36 && normal.y>.9 && p.y<.5)reflection=.23;
+    spec=kind==38?.1:1.24;
   }else if(kind==7 || kind==8){
     float down=kind==8?p.y+time*8.:p.z+time*2.;
     float t=hash(vec2(floor(p.x*3.),floor(down*.55)));
@@ -214,7 +240,7 @@ void main(){
     float incidence=abs(dot(normal,sun));
     float bias=min(.97,.087/max(incidence,.01));
     for(int s=0;s<4;s++){
-      vec2 offset=(vec2(s&1,s>>1)-.5)/2048.;
+      vec2 offset=(vec2(s&1,s>>1)-.5)/vec2(textureSize(shadows,0));
       float ceiling=(.5-texture(shadows,suv+offset).r)*130.;
       shade+=.25*step(p.y+bias,ceiling);
     }
@@ -236,6 +262,7 @@ void main(){
         c+=lamps*vec3(160.,73.,15.)*exp(-length(post)*.8);
       }
     }
+    if(kind==36||kind==37)c+=vec3(15,32,49)*(.42+night*.45);
     if(weather.w>.01 && kind<8 && kind!=2 && p.y>-.1)
       c=mix(c,vec3(202,216,248)*(.54+day*.45+dusk*.35),weather.w*smoothstep(.62,1.,normal.y+.24*(texel.b-.5))*.84);
   }
@@ -260,8 +287,9 @@ void main(){
   if(street>0.){
     float side=smoothstep(14.,21.,abs(p.x))+smoothstep(32.,39.,p.z)+smoothstep(2.,9.,-p.z);
     if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
-    if(houseId!=0 && houseId==selected)c=c*1.17+vec3(46,27,6);
+    if(houseId>0 && houseId<16 && houseId==selected)c=c*1.17+vec3(46,27,6);
   }
+  if(kind==48 && col.r>210. && col.g>195. && col.b<160.)c=mix(c,col,lamps*.89);
   pick=vec4(float(houseId)/255.,reflection,float(kind==7),1.);
   outColor=vec4(floor(c/9.+.5)*9./255.,gl_FragCoord.z);
 }`
@@ -338,7 +366,7 @@ void main(){
   if(info.g>.02 && !roomBackground){
     float ripple=sin(uv.y*size.y*.47+time*2.7+sin(uv.x*size.x*.16));
     vec2 wobble=vec2(.5*ripple,1.6*ripple+sin(uv.x*size.x*.27+time))/size;
-    vec4 reflected=texture(reflectionMap,uv+wobble*(.32+.81*info.b));
+    vec4 reflected=texture(reflectionMap,uv+wobble*(season==3?0.:.32+.81*info.b));
     vec3 shine=reflected.a>.1?reflected.rgb:air;
     c=mix(c,shine,info.g*.72);
     c+=vec3(.18,.23,.27)*step(.94,ripple)*info.b;
@@ -409,7 +437,7 @@ export function renderer(canvas){
     for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE)
   }
   texture(0);texture(1);texture(2)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,2048,2048,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+  const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
   gl.bindFramebuffer(gl.FRAMEBUFFER,light)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0)
   gl.drawBuffers([gl.NONE])
@@ -424,12 +452,25 @@ export function renderer(canvas){
   texture(4)
   const mirrorImage=gl.getParameter(gl.TEXTURE_BINDING_2D)
   texture(5)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,materialTile())
   for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.REPEAT)
-  gl.generateMipmap(gl.TEXTURE_2D)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
   let count,season,inside,mw,mh,shadowKey,lid,raised=false,mirrorView,mirrorTime
-  function resize(w,h){
+  texture(6)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,1,0,gl.RGBA,gl.FLOAT,null)
+  let shadowSize,actors,activity,anchor
+  function resize(w,h,ultra=false){
+    const resolution=Math.min(limit,ultra?4096:2048)
+    if(resolution!==shadowSize){
+      shadowSize=resolution
+      shadowKey=null
+      gl.activeTexture(gl.TEXTURE2)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,shadowSize,shadowSize,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+      gl.activeTexture(gl.TEXTURE5)
+      const n=ultra?512:256
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,materialTile(n))
+      gl.generateMipmap(gl.TEXTURE_2D)
+    }
+    mirrorView=null
     canvas.width=w;canvas.height=h
     gl.viewport(0,0,w,h)
     gl.activeTexture(gl.TEXTURE0)
@@ -454,8 +495,16 @@ export function renderer(canvas){
   }
   function load(index,image,room=null){
     inside=!!room
+    activity=roles.indexOf(room)
+    const [x,z,,seat]=seats[room]||[0,0,0,0]
+    anchor=[4*x,4*((seat||1.02)+1.112),4*z+13]
     season=index
-    const {mesh,homes,smoke:points,lid:hatch}=city(season,room)
+    const {mesh,homes,smoke:points,lid:hatch,actors:cast}=city(season,room)
+    actors=cast
+    if(actors){
+      gl.activeTexture(gl.TEXTURE6)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,actors.data.length/16,0,gl.RGBA,gl.FLOAT,null)
+    }
     lid=hatch;raised=false
     smoke.load(points)
     shadowKey=null;mirrorView=null
@@ -472,7 +521,7 @@ export function renderer(canvas){
     gl.useProgram(shade)
     gl.uniform2fv(gl.getUniformLocation(shade,'shear'),shear)
     gl.bindFramebuffer(gl.FRAMEBUFFER,light)
-    gl.viewport(0,0,2048,2048)
+    gl.viewport(0,0,shadowSize,shadowSize)
     gl.enable(gl.DEPTH_TEST)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLES,0,count)
@@ -507,6 +556,14 @@ export function renderer(canvas){
     }
     shadows(shear)
     gl.useProgram(main)
+    if(actors){
+      const rows=actors.update(time,sky,weather,view)
+      gl.activeTexture(gl.TEXTURE6)
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,rows.length/16,gl.RGBA,gl.FLOAT,rows)
+    }
+    gl.uniform1i(at(main,'poses'),6)
+    gl.uniform1i(at(main,'activity'),activity)
+    gl.uniform3fv(at(main,'seated'),anchor)
     gl.uniform2fv(at(main,'shear'),shear)
     gl.uniform1f(at(main,'cut'),show?.cut??-100)
     gl.uniform1i(at(main,'grain'),5)
@@ -566,5 +623,5 @@ export function renderer(canvas){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[0]
   }
-  return {resize,load,draw,pivot,hit,get lid(){return lid}}
+  return {limit,resize,load,draw,pivot,hit,greet:(id,t)=>actors?.greet(id,t),get lid(){return lid}}
 }

@@ -1,13 +1,15 @@
+import {actorBase} from './actors.js'
 import {city} from './model.js'
 
 // A small orthographic z-buffer for browsers with hardware graphics disabled.
 // Reuse the mesh for navigation and refresh slow daylight changes at low cost.
 export function software(canvas){
   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
-  let mesh,background,season,ids,lid,inside
+  let mesh,background,season,ids,lid,inside,actors
   function load(index,image,room=null){
     const cityData=city(index,room)
     mesh=cityData.mesh
+    actors=cityData.actors
     lid=cityData.lid
     inside=!!room
     background=image
@@ -15,7 +17,8 @@ export function software(canvas){
     return cityData.homes
   }
   function resize(w,h){canvas.width=w;canvas.height=h}
-  function draw(view,light,weather,show){
+  function draw(view,light,weather,show,time){
+    const poses=actors?.update(time,light,weather,view)
     const {w,h,right,up,depth,unit,cx,cy,target}=view
     ctx.imageSmoothingEnabled=false
     ctx.filter=['hue-rotate(15deg)','hue-rotate(-48deg)','none','hue-rotate(-18deg) brightness(1.25)'][season]
@@ -33,7 +36,8 @@ export function software(canvas){
     if(lid)mesh.set(show?.roof||lid.rest,lid.start)
     const dim=inside?1:1-light.night*.45-weather[0]*.12
     for(const m of show?.ride?[mesh,show.ride]:[mesh])for(let i=0;i<m.length;i+=21){
-      const k=m[i+6]%100
+      const joint=m[i+6]>=actorBase?(m[i+6]-actorBase)*16:-1
+      const k=joint>=0?48:m[i+6]%100
       if(k===31 && m[i+1]<show.cut)continue
       for(let j=0;j<3;j++){
         const a=i+7*j
@@ -44,11 +48,9 @@ export function software(canvas){
           x+=dx*(Math.cos(angle)-1)-dy*Math.sin(angle)
           y+=dx*Math.sin(angle)+dy*(Math.cos(angle)-1)
         }
-        if(k>=50){
-          x+=(k%2?1:-1)*(3.1+(k%5)*.24)
-          z+=2+(k-50)*9.67%22
-          y+=.1
-          if(k>=90){x*=4;y+=14}
+        if(joint>=0){
+          const row=n=>poses[n]*m[a]+poses[n+1]*m[a+1]+poses[n+2]*m[a+2]+poses[n+3]
+          x=row(joint)-target[0];y=row(joint+4)-target[1];z=row(joint+8)-target[2]
         }
         u[j]=cx+(x*right[0]+z*right[2])*unit
         v[j]=cy-(x*up[0]+y*up[1]+z*up[2])*unit
@@ -70,7 +72,7 @@ export function software(canvas){
         const id=x+y*w
         if(z<zBuffer[id]){
           pixels[id]=rgb
-          ids[id]=Math.floor(m[i+6]/100)
+          ids[id]=joint>=0?poses[joint+12]:Math.floor(m[i+6]/100)
           zBuffer[id]=z
         }
       }
@@ -81,5 +83,5 @@ export function software(canvas){
       ctx.fillRect(0,0,w,h)
     }
   }
-  return {load,resize,draw,get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
+  return {load,resize,draw,greet:(id,t)=>actors?.greet(id,t),get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
 }

@@ -1,7 +1,7 @@
 // Seamless material channels. Red stores stone pores, green longitudinal
 // wood fibres and growth rings, blue broad moisture patches.
-export function materialTile(){
-  const n=256, data=new Uint8Array(n*n*4)
+export function materialTile(n=256){
+  const data=new Uint8Array(n*n*4)
   let seed=3412
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const lattice=Float32Array.from({length:n*n},rnd)
