@@ -10,7 +10,6 @@ var TAU = Math.PI * 2;
 var clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 var lerp = (a, b, t) => a + (b - a) * t;
 var fract = (x) => x - Math.floor(x);
-var wrap = (x, m) => (x % m + m) % m;
 var seg = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
 var smooth = (e0, e1, x) => {
   const t = seg(x, e0, e1);
@@ -83,19 +82,10 @@ var Rng = class {
     return (this.next() + this.next() + this.next() + this.next() - 2) * 1.732;
   }
 };
-var rng = (...ns) => new Rng(hash(...ns));
 function noise2(x, y, seed = 0) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
   const a = rand(ix, iy, seed), b = rand(ix + 1, iy, seed), c = rand(ix, iy + 1, seed), d = rand(ix + 1, iy + 1, seed);
-  return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2 - 1;
-}
-function tileNoise(x, y, px = 0, py = 0, seed = 0) {
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-  const x0 = px ? wrap(ix, px) : ix, x1 = px ? wrap(ix + 1, px) : ix + 1;
-  const y0 = py ? wrap(iy, py) : iy, y1 = py ? wrap(iy + 1, py) : iy + 1;
-  const a = rand(x0, y0, seed), b = rand(x1, y0, seed), c = rand(x0, y1, seed), d = rand(x1, y1, seed);
   return lerp(lerp(a, b, ux), lerp(c, d, ux), uy) * 2 - 1;
 }
 
@@ -157,17 +147,6 @@ var WHITE = hex("#ffffff");
 var BLACK = hex("#000000");
 var INK = hex("#0b0a10");
 var PATCH = hex("#f53cd1");
-
-// pixelfx/src/core/particles.js
-function cycle(t, period, count, seed, life, fn) {
-  for (let i = 0; i < count; i++) {
-    const g = rng(seed, i, 911);
-    const born = g.next() * period;
-    const L = typeof life === "function" ? life(g) : life;
-    let age = ((t - born) % period + period) % period;
-    for (; age < L; age += period) fn(age, L, rng(seed, i), i);
-  }
-}
 
 // pixelfx/src/core/sim.js
 var GRAVITY = 950;
@@ -1121,21 +1100,21 @@ function painterFor(frame2) {
 }
 var FADE = 0.3;
 var isRamp = (v) => Array.isArray(v) && v.length > 0 && v.every((c) => typeof c === "number" || /^#[0-9a-f]{3,8}$/i.test(c));
-function resolveOptions(meta4, o = {}) {
-  const opts = { ...meta4.options ?? {}, ...o };
-  for (const [k, def] of Object.entries(meta4.options ?? {}))
+function resolveOptions(meta3, o = {}) {
+  const opts = { ...meta3.options ?? {}, ...o };
+  for (const [k, def] of Object.entries(meta3.options ?? {}))
     if (isRamp(def) && isRamp(o[k]) && o[k].length !== def.length) opts[k] = fit(o[k], def.length).map(toHex);
-  if (meta4.actor && !opts.actor) opts.actor = stockActor(meta4.actor === 2 ? 2 : 1);
+  if (meta3.actor && !opts.actor) opts.actor = stockActor(meta3.actor === 2 ? 2 : 1);
   return opts;
 }
 function createFx(mod, o = {}) {
-  const meta4 = mod.meta ?? {};
-  const opts = resolveOptions(meta4, o);
+  const meta3 = mod.meta ?? {};
+  const opts = resolveOptions(meta3, o);
   const impl = mod.create ? mod.create(opts) : mod;
-  const D2 = meta4.duration ?? 1;
+  const D = meta3.duration ?? 1;
   let t = 0, stopAt = Infinity;
   return {
-    meta: meta4,
+    meta: meta3,
     options: opts,
     get t() {
       return t;
@@ -1151,7 +1130,7 @@ function createFx(mod, o = {}) {
       p.place(opts.x ?? 0, opts.y ?? 0, !!opts.flip, opts.angle ?? 0);
       p.fade = stopAt === Infinity ? 1 : clamp(1 - (t - stopAt) / FADE);
       p.lightK = opts.light ?? 1;
-      const tt = meta4.loop ? t % D2 : Math.min(t, D2);
+      const tt = meta3.loop ? t % D : Math.min(t, D);
       if (layer !== "front" && impl.drawBack) {
         p.layer = "back";
         impl.drawBack(p, tt, opts);
@@ -1166,7 +1145,7 @@ function createFx(mod, o = {}) {
       if (stopAt === Infinity) stopAt = t;
     },
     done() {
-      return t - stopAt >= FADE || !meta4.loop && t >= D2;
+      return t - stopAt >= FADE || !meta3.loop && t >= D;
     }
   };
 }
@@ -1394,12 +1373,12 @@ var touched = [];
 var LIGHT = unit([-0.55, 0.72, 0.5]);
 var curFrameIndex = 0;
 var onlyPart = 0;
-function plot(i, z, tone2, part, mat, wx, wy, color) {
+function plot(i, z, tone, part, mat, wx, wy, color) {
   if (onlyPart && part !== onlyPart) return;
   if (Part[i] === 0) touched.push(i);
   else if (z <= Zb[i]) return;
   Zb[i] = z;
-  Tone[i] = tone2;
+  Tone[i] = tone;
   Part[i] = part;
   Mat[i] = mat;
   Fr[i] = curFrameIndex;
@@ -1610,26 +1589,6 @@ __export(magic_circle_cast_exports, {
 var BAYER2 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 var CROSS2 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 var bayer = (x, y) => BAYER2[(Math.floor(y) & 3) << 2 | Math.floor(x) & 3];
-function tone(R3, I, x, y, lo = 0.06, sharp = 0) {
-  const b = bayer(x, y);
-  if (I < lo && b > I / lo) return 0;
-  const n = R3.length - 1, f = clamp(I) * n;
-  let i = Math.floor(f);
-  const q = sharp > 0 ? clamp((f - i - 0.5) / (1 - sharp) + 0.5) : f - i;
-  if (q > b) i = Math.min(n, i + 1);
-  return R3[i];
-}
-function mote(p, x, y, vx, vy, c, size = 1, k = 1, glow = 0.4) {
-  const sp = Math.hypot(vx, vy) || 1, ux = vx / sp, uy = vy / sp, len2 = Math.min(16, 0.5 + sp * 0.026) * size, a = k < 0.35 ? k / 0.35 : 1;
-  if (len2 > 1.2) p.line(x - ux * len2, y - uy * len2, x - ux * len2 * 0.35, y - uy * len2 * 0.35, scale(c, 0.55), a);
-  p.line(x - ux * len2 * 0.4, y - uy * len2 * 0.4, x, y, c, a);
-  if (glow > 0) p.glow(x, y, 2.5 + size, c, glow * k);
-}
-function streak(p, x, y, vx, vy, c, a = 1, maxLen = 7, glow = 0.4) {
-  const sp = Math.hypot(vx, vy) || 1, ux = vx / sp, uy = vy / sp, L = clamp(sp / 30, 1, maxLen);
-  for (let d = L; d >= 0; d -= 0.5) p.dot(x - ux * d, y - uy * d, d < 1 ? WHITE : d < L * 0.5 ? c : scale(c, 0.6), (d < L * 0.5 ? 1 : 1.2 - d / L) * a);
-  if (glow > 0) p.glow(x, y, 4, c, glow * a);
-}
 function floorRing(p, cx, cy, r, sy, c, a = 1, keep = null) {
   if (r < 0.5) return;
   const fc = typeof c === "function", fa = typeof a === "function", ry = r * sy;
@@ -1705,10 +1664,10 @@ var meta = {
   bg: "ground",
   options: { palette: PAL.arcane, seed: 6 }
 };
-var wrap2 = (a) => (a % TAU + TAU) % TAU;
+var wrap = (a) => (a % TAU + TAU) % TAU;
 var fromFront = (g) => Math.abs(Math.atan2(Math.sin(g - Math.PI / 2), Math.cos(g - Math.PI / 2)));
 var outerAt = (g, w) => w[0] + fromFront(g) / Math.PI * (w[1] - w[0]);
-var innerAt = (g) => INNER[0] + wrap2(g + Math.PI / 2) / TAU * (INNER[1] - INNER[0]);
+var innerAt = (g) => INNER[0] + wrap(g + Math.PI / 2) / TAU * (INNER[1] - INNER[0]);
 var runeAngle = (k) => -Math.PI / 2 + (k + 0.5) * TAU / NRUNE;
 var runeLit = (k) => RUNES[0] + k * (RUNES[1] - RUNES[0]) / (NRUNE - 1);
 var runeOut = (k) => BREAK + 0.2 + k * 0.08;
@@ -1847,8 +1806,8 @@ function create(o) {
         ps.spawn(P.EMBER, x, y - 1, Rg.range(-12, 12), Rg.range(-30, -8), Rg.range(0.25, 0.55), C[6], 1);
       }
       if (t > RUNES[1] - 0.1 && t < FLASH - 0.05 && Rg.chance(0.7)) {
-        const g = Rg.range(0, TAU), D2 = Rg.range(R * 0.7, R * 1.1), T = Rg.range(0.16, 0.24), v = D2 * 3 / (Math.exp(3 * T) - 1);
-        const x = Math.cos(g) * D2, y = Math.sin(g) * D2 * SY - 1, l = Math.hypot(x, y + 2) || 1;
+        const g = Rg.range(0, TAU), D = Rg.range(R * 0.7, R * 1.1), T = Rg.range(0.16, 0.24), v = D * 3 / (Math.exp(3 * T) - 1);
+        const x = Math.cos(g) * D, y = Math.sin(g) * D * SY - 1, l = Math.hypot(x, y + 2) || 1;
         ps.spawn(P.STREAK, x, y, -x / l * v, (-2 - y) / l * v, T, Rg.chance(0.5) ? C[6] : C[5]);
       }
       if (!flashed && t >= FLASH) {
@@ -1937,161 +1896,16 @@ function create(o) {
   };
 }
 
-// pixelfx/src/fx/arcane/portal.js
-var portal_exports = {};
-__export(portal_exports, {
-  draw: () => draw,
-  drawBack: () => drawBack,
-  meta: () => meta2
-});
-var D = 2.4;
-var meta2 = {
-  name: "Portal",
-  desc: "An upright rift: fibrous spiral arms wind down into the dark, a lit rim wobbles, motes and streaks are pulled in, the floor glows.",
-  tags: ["arcane", "portal", "rift", "teleport", "magic", "ground", "loop"],
-  size: [152, 116],
-  origin: [76, 106],
-  duration: D,
-  loop: true,
-  fps: 30,
-  bg: "ground",
-  options: { palette: PAL.arcane, width: 17, height: 29, seed: 4 }
-};
-var wrapPi = (a) => a - TAU * Math.floor((a + Math.PI) / TAU);
-function setup(t, o) {
-  const C = fit(o.palette, 8), rx = o.width, ry = o.height, ph = t / D, S = o.seed;
-  const CY2 = -(ry + 5);
-  const rim = (th) => 1 + 0.05 * tileNoise(th / TAU * 10 + ph * 10, ph * 4, 10, 4, S) + 0.018 * Math.sin(th * 3 - ph * TAU * 2);
-  const at = (th, rho) => {
-    const out = Math.max(0, rho - 1), k = Math.min(1, rho);
-    return [Math.cos(th) * (k * rx + out * 21), Math.min(-1, CY2 + Math.sin(th) * (k * ry + out * 16))];
-  };
-  const spots = [ph * TAU * 2 - 0.6, ph * TAU * 2 + Math.PI - 0.6];
-  const hot = (th) => Math.max(Math.exp(-(wrapPi(th - spots[0]) ** 2) / 0.12), 0.85 * Math.exp(-(wrapPi(th - spots[1]) ** 2) / 0.08)) + 0.35 * Math.max(0, Math.cos(th + 2.3));
-  return { C, rx, ry, ph, S, CY: CY2, rim, at, hot, spots };
-}
-function rift(p, s) {
-  const { C, rx, ry, ph, CY: CY2, rim, hot } = s;
-  p.shade(-rx - 4, CY2 - ry - 4, rx + 4, CY2 + ry + 4, (x, y, out) => {
-    const u = x / rx, v = (y - CY2) / ry, r = Math.hypot(u, v) || 1e-6, th = Math.atan2(v, u), R0 = rim(th);
-    const g = Math.hypot(u / rx, v / ry) / r, e = (r - R0) / g, h = hot(th);
-    if (e > 2.5) return;
-    if (e > 1.5) {
-      if (h > 0.6) out.c = C[3], out.a = 0.5;
-      return;
-    }
-    if (e > 0.5) {
-      out.c = h > 0.5 ? C[4] : C[2];
-      return;
-    }
-    if (e > -0.5) {
-      out.c = h > 0.42 ? WHITE : C[6];
-      out.k = 0.25 + 0.4 * h;
-      return;
-    }
-    const d = r / R0, z = -Math.log(Math.max(0.02, d)), phi = 3 * th + 6.5 * z - TAU * 3 * ph;
-    const c1 = 0.5 + 0.5 * Math.cos(phi), c2 = 0.5 + 0.5 * Math.cos(phi + Math.PI + 0.6 * z), lit = Math.pow(d, 1.5), sink = smooth(0.2, 0.62, d);
-    const knot = Math.pow(Math.max(0, Math.cos(4 * z - phi / 3 + TAU * 5 * ph)), 6);
-    let st = smooth(0.4, 0.7, d) + 0.6 * smooth(0.8, 0.95, d);
-    const crest = Math.pow(c1, 16) * (0.6 + 5.6 * lit) * (1 + 0.5 * knot) * sink;
-    st += crest + Math.pow(c1, 5) * 1.1 * lit;
-    st += Math.pow(c2, 18) * (0.3 + 1.8 * lit) * sink;
-    st += Math.pow(0.5 + 0.5 * Math.cos(TAU * (z * 1.5 - ph * 2)), 20) * 1.3 * sink * (1 - 0.5 * c1);
-    st += Math.pow(0.5 + 0.5 * Math.cos(3 * phi + 2 * z + 1.3), 10) * 1.1 * lit * sink;
-    st += 2.2 * Math.pow(smooth(0.8, 1, d), 2) * (0.75 + 0.45 * h);
-    out.c = tone(C, st / 7, x, y, 0, 0.65);
-    if (crest > 2.2) out.k = 0.12 + 0.05 * crest;
-  });
-}
-function well(p, s) {
-  const { C, rx, ry, ph, S, CY: CY2, rim } = s, t = ph * D;
-  cycle(t, D, 18, S * 7 + 5, (g) => g.range(1.1, 1.8), (age, life, r) => {
-    const q = age / life, th = r.range(0, TAU) + q * 2.6, rho = 0.92 * (1 - ease.inQuad(q) * 0.9), R0 = rim(th);
-    const x = Math.cos(th) * rho * R0 * rx, y = CY2 + Math.sin(th) * rho * R0 * ry, tw = Math.sin(ph * TAU * r.int(14, 22) + r.range(0, TAU));
-    const a = Math.min(1, q * 6) * (rho > 0.25 ? 1 : rho / 0.25);
-    if (tw > -0.3) p.dot(x, y, rho > 0.6 && tw > 0.6 ? WHITE : rho > 0.45 ? C[6] : C[5], a);
-  });
-}
-function orbit(p, s) {
-  const { C, rx, ry, ph, S, CY: CY2 } = s;
-  for (let i = 0; i < 7; i++) {
-    const k = (ph * 2 + i / 7) % 1, th = (i * 2.39 + S) % TAU + ph * TAU * 2 + k * 2.5, rho = 1.2 + 0.35 * (i * 0.618 % 1) - 0.3 * ease.inQuad(k);
-    const x = Math.cos(th) * rho * rx, y = CY2 + Math.sin(th) * rho * ry, a = Math.min(1, Math.sin(k * Math.PI) * 2.2);
-    mote(p, x, y, -Math.sin(th) * rx * 10, Math.cos(th) * ry * 10, i % 3 ? C[6] : WHITE, 0.6, a, 0.3);
-  }
-}
-function infall(p, s) {
-  const { C, ph, S, rim, at } = s, t = ph * D;
-  cycle(t, D, 60, S * 7 + 1, (g) => g.range(0.3, 0.5), (age, life, r) => {
-    const a0 = r.range(0, TAU), d0 = r.range(1.8, 3), spin = r.range(0.8, 1.8) * (r.chance(0.8) ? 1 : 0.35), size = r.range(0.8, 1.5), hue = r.next();
-    const pos = (q2) => at(a0 + spin * q2 * q2, d0 * (1 - Math.pow(q2, 1.4)));
-    const q = age / life, [x, y] = pos(q), [x2, y2] = pos(Math.min(1, q + 0.015)), vx = (x2 - x) / (0.015 * life), vy = (y2 - y) / (0.015 * life);
-    const rho = d0 * (1 - Math.pow(q, 1.4)), R0 = rim(a0 + spin * q * q), fade = Math.min(1, q * 5);
-    if (rho > R0 + 0.06) mote(p, x, y, vx, vy, hue < 0.25 ? WHITE : hue < 0.55 ? C[6] : hue < 0.8 ? C[5] : C[4], hue < 0.8 ? size : size * 1.4, fade, hue < 0.8 ? 0.4 : 0.15);
-    else if (rho > 0.3) p.dot(x, y, rho > 0.65 ? C[6] : C[5], rho);
-  });
-  cycle(t, D, 12, S * 7 + 2, (g) => g.range(0.36, 0.5), (age, life, r) => {
-    const a0 = r.range(0, TAU), d0 = r.range(2.3, 3), spin = r.range(0.2, 0.5);
-    const qc = Math.sqrt(1 - 1.05 / d0), q = age / life;
-    const pos = (q2) => at(a0 + spin * q2 * q2, d0 * (1 - q2 * q2));
-    if (q < qc) {
-      const [x, y] = pos(q), [x2, y2] = pos(q + 0.015);
-      streak(p, x, y, (x2 - x) / (0.015 * life), (y2 - y) / (0.015 * life), C[6], Math.min(1, q * 5));
-    } else {
-      const k = 1 - (q - qc) / (1 - qc), [x, y] = pos(qc);
-      if (k > 0.55) p.px(x, y, WHITE);
-      p.glow(x, y, 7, C[6], 0.6 * k * k);
-    }
-  });
-}
-function skaters(p, s) {
-  const { C, ph, S, CY: CY2, ry } = s, t = ph * D, foot = CY2 + ry;
-  cycle(t, D, 14, S * 7 + 3, (g) => g.range(0.7, 1.1), (age, life, r) => {
-    const side = r.sign(), x0 = side * r.range(22, 50), y0 = -1 - r.range(0, 1.5), q = age / life, e = ease.inCubic(q);
-    const x = x0 * (1 - e), y = y0 + (foot + 2) * smooth(0.55, 1, q);
-    const [xb, yb] = [x0 * (1 - ease.inCubic(Math.max(0, q - 0.04))), y0 + (foot + 2) * smooth(0.55, 1, q - 0.04)];
-    const big = r.chance(0.3);
-    mote(p, x, y, (x - xb) * 25, (y - yb) * 25, big ? C[6] : C[5], big ? 0.9 : 0.6, Math.min(1, q * 4) * (1 - smooth(0.85, 1, q)), 0.3);
-  });
-}
-function floor(p, s) {
-  const { C, ph } = s, pulse = 0.85 + 0.15 * Math.sin(ph * TAU * 2);
-  for (let x = -36; x <= 36; x++) {
-    const u = Math.abs(x + 0.5) / 36, a = (u < 0.55 ? 1 : 1 - (u - 0.55) / 0.45) * (0.8 + 0.2 * pulse);
-    p.dot(x, 0, u < 0.2 ? WHITE : u < 0.5 ? C[6] : C[5], a);
-    if (u < 0.3) p.dot(x, 1, u < 0.15 ? C[5] : C[4], u < 0.15 ? 1 : 0.5);
-  }
-}
-function drawBack(p, t, o) {
-  floor(p, setup(t, o));
-}
-function draw(p, t, o) {
-  const s = setup(t, o), { C, CY: CY2, rx, ry, ph, rim, spots } = s, pulse = 0.85 + 0.15 * Math.sin(ph * TAU * 2);
-  rift(p, s);
-  well(p, s);
-  orbit(p, s);
-  infall(p, s);
-  skaters(p, s);
-  p.glow(0, CY2, ry * 5, C[4], 0.17 * pulse);
-  p.glow(0, CY2, ry * 2.6, C[4], 0.1 * pulse);
-  for (let i = 0; i < 16; i++) {
-    const th = i / 16 * TAU, R0 = rim(th) * 1.08;
-    p.glow(Math.cos(th) * R0 * rx, CY2 + Math.sin(th) * R0 * ry, 15, C[4], 0.15 * pulse);
-  }
-  for (const th of spots) p.glow(Math.cos(th) * rim(th) * rx, CY2 + Math.sin(th) * rim(th) * ry, 16, C[6], 0.42);
-  for (let i = -3; i <= 3; i++) p.glow(i * 7, -1, 16, C[5], 0.12 * pulse);
-}
-
 // pixelfx/src/fx/arcane/mana-burst.js
 var mana_burst_exports = {};
 __export(mana_burst_exports, {
   create: () => create2,
-  meta: () => meta3
+  meta: () => meta2
 });
 var CY = -28;
 var GATHER = 0.22;
 var N = 9;
-var meta3 = {
+var meta2 = {
   name: "Mana burst",
   desc: "Energy rushes into a point and blows out in a white flash and rings, flinging glowing runes that flare and pop into sparks one after another.",
   tags: ["arcane", "burst", "mana", "rune", "nova", "magic", "ground", "one-shot"],
@@ -2117,8 +1931,8 @@ function create2(o) {
       t += dt;
       if (t < GATHER - 0.03) {
         for (let i = 0; i < 2; i++) {
-          const a = R3.range(0, TAU), D2 = R3.range(24, 52), T = R3.range(0.12, 0.18), v = D2 * 3 / (Math.exp(3 * T) - 1);
-          const x = Math.cos(a) * D2, y = Math.min(-2, CY + Math.sin(a) * D2 * 0.85), l = Math.hypot(x, y - CY) || 1;
+          const a = R3.range(0, TAU), D = R3.range(24, 52), T = R3.range(0.12, 0.18), v = D * 3 / (Math.exp(3 * T) - 1);
+          const x = Math.cos(a) * D, y = Math.min(-2, CY + Math.sin(a) * D * 0.85), l = Math.hypot(x, y - CY) || 1;
           ps.spawn(P.STREAK, x, y, -x / l * v, (CY - y) / l * v, T, R3.chance(0.5) ? C[6] : C[5]);
         }
       }
@@ -2212,6 +2026,5 @@ export {
   clearFrame,
   composite,
   createFrame,
-  createFx,
-  portal_exports as portal
+  createFx
 };

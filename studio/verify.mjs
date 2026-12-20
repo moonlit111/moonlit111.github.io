@@ -22,10 +22,17 @@ assert.equal(materialTile(512).length,512*512*4)
 for(let i=0;i<4;i++){
   const {mesh,smoke,homes,lid,actors}=city(i)
   const materials=new Set()
+  const glass=new Set(),trim=new Set()
   for(let j=6;j<mesh.length;j+=7){
     if(mesh[j]<actorBase)materials.add(mesh[j]%100)
     else assert((mesh[j]-actorBase)*16<actors.data.length)
+    if(mesh[j]===42 || mesh[j]===2){
+      const points=mesh[j]===42?glass:trim
+      points.add([mesh[j-6],mesh[j-5],mesh[j-4]].join(','))
+    }
   }
+  assert.equal(glass.size,7,'Great hall glass follows the pointed arch')
+  for(const point of glass)assert(trim.has(point),'Gap between the glass and the inner moulding')
   for(const id of [7,8])assert.equal(materials.has(id),i!==3,'Water outside winter only')
   for(const id of [36,37,38])assert.equal(materials.has(id),i===3,'Ice in winter only')
   const view={depth:[0,-.5,.866]}
@@ -67,4 +74,4 @@ for(const t of [2.5,3.8,5.5,7.2]){
   assert(mesh.every(Number.isFinite))
   assert(mesh.length<=640000)
 }
-console.log('Passed: daylight, textures, seasons, ice, skeletons, greetings, plumes, hinge, residents and flight meshes.')
+console.log('Passed: daylight, textures, arch, seasons, ice, skeletons, greetings, plumes, hinge, residents and flight meshes.')

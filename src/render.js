@@ -161,6 +161,22 @@ void main(){
       c=mix(vec3(67.,102.,154.)+vec3(54.,59.,66.)*texel.b,c,on);
       spec=.84*(1.-on);
     }
+  }else if(kind==42){
+    // Twilight seen through the great hall arch. Anchor the pixels to the
+    // glass so the reveal, passers-by and rooftops all occlude them in 3D.
+    vec2 grid=floor(p.xy*18.), pane=grid/18.;
+    float haze=textureLod(grain,pane*vec2(.14,.28)-vec2(.012*time,0.),0.).b;
+    float height=pane.y+.63*(haze-.5);
+    c=mix(c,vec3(34,31,86),smoothstep(5.,11.,height));
+    c+=vec3(29,52,43)*day;
+    c=mix(c,vec3(230,131,143),1.-smoothstep(3.6,6.7,height));
+    c=mix(c,vec3(255,210,123),1.-smoothstep(3.35,4.25,height));
+    vec2 cell=floor(grid/11.);
+    float seed=hash(cell);
+    vec2 star=2.+floor(7.*vec2(hash(cell+7.),hash(cell+12.)));
+    vec2 d=abs(mod(grid,11.)-star);
+    if(seed>.52 && d.x+d.y<(seed>.9?1.5:.5))
+      c+=vec3(224,184,109)*(.61+.39*sin(1.6*time+seed*53.));
   }else if(kind==36 || kind==37 || kind==38){
     // Frost patterns are fixed to the crystal faces, even during rainfall.
     float vein=abs(fract(uv.x*1.76+uv.y*.34+texel.b*.8)-.5);
@@ -235,7 +251,8 @@ void main(){
   }
   vec3 sun=normalize(vec3(-shear.x,1.,-shear.y));
   float shade=0.;
-  if(kind!=2 && kind!=7 && kind!=8 && kind!=9 && kind!=26 && kind!=28 && kind!=29 && kind!=31){
+  bool luminous=kind==2 || kind==42;
+  if(!luminous && kind!=7 && kind!=8 && kind!=9 && kind!=26 && kind!=28 && kind!=29 && kind!=31){
     vec2 suv=(p.xz-vec2(0.,27.)+shear*p.y)/136.+.5;
     float incidence=abs(dot(normal,sun));
     float bias=min(.97,.087/max(incidence,.01));
@@ -251,7 +268,7 @@ void main(){
     }
   }
   if(!inside && kind!=31){
-    if(kind!=2 && kind!=26 && kind!=9 && kind!=19){
+    if(!luminous && kind!=26 && kind!=9 && kind!=19){
       vec3 ambient=day*vec3(1.05,1.08,1.08)+dusk*vec3(1.,.945,1.03)+night*vec3(.45,.525,.83);
       float incidence=max(dot(normal,sun),0.);
       c*=ambient*(1.-clouds*.17);

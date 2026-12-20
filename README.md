@@ -48,5 +48,5 @@
 
 ## 引用与许可
 
-- [PixelFX](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826) 的 Portal、Mana Burst、Magic Circle Cast 和核心代码由 esbuild 打包为 `assets/spells.js`。见 [MIT 许可](assets/pixelfx-LICENSE.txt) 和 [来源说明](assets/pixelfx-NOTICE.md)。
+- [PixelFX](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826) 的 Mana Burst、Magic Circle Cast 和核心代码由 esbuild 打包为 `assets/spells.js`。见 [MIT 许可](assets/pixelfx-LICENSE.txt) 和 [来源说明](assets/pixelfx-NOTICE.md)。
 - [方舟像素字体](https://github.com/TakWolf/ark-pixel-font) 的 12px 简体中文比例字体子集及本站补绘的点阵字形，采用 [SIL OFL 1.1](assets/ark-LICENSE.txt)。

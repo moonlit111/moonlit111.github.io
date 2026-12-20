@@ -1,5 +1,5 @@
 import {precipitation} from './weather.js'
-import {createFrame, clearFrame, createFx, composite, cast, burst, portal} from '../assets/spells.js'
+import {createFrame, clearFrame, createFx, composite, cast, burst} from '../assets/spells.js'
 
 const palettes=[
   ['#412059','#bc458b','#ff96de','#fff5dc'],
@@ -26,7 +26,6 @@ function spell(type,options={}){
 }
 export function effects(canvas){
   const ctx=canvas.getContext('2d')
-  const gate=spell(portal)
   const spells=[]
   const {sin,cos,floor}=Math
   const flakes=Array.from({length:62},()=>[Math.random(),Math.random(),Math.random()])
@@ -36,7 +35,7 @@ export function effects(canvas){
     if(spells.length>1)spells.shift()
   }
   function draw(view,time,dt,season,{day,lamps},weather){
-    const {w,h,unit,project,right,up}=view
+    const {w,h,project}=view
     ctx.clearRect(0,0,w,h)
     ctx.imageSmoothingEnabled=false
     const px=(x,y,c,s=1,v=s)=>{
@@ -47,13 +46,6 @@ export function effects(canvas){
       px(x-size,y,c,2*size+1,1)
       px(x,y-size,c,1,2*size+1)
       px(x,y,'#fffddc')
-    }
-    // Perspective-aligned magic at the entrance. Cut it as the facade turns away.
-    if(right[0]>.69 && up[1]>.62){
-      const [x,y]=project(0,3.47,36.64)
-      ctx.globalAlpha=Math.min(1,(right[0]-.69)*4)
-      gate.paint(ctx,dt,x,y,unit*.099*up[1])
-      ctx.globalAlpha=1
     }
     lamps*=1-weather[0]
     for(let i=0;i<flakes.length;i++){

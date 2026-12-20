@@ -70,9 +70,40 @@ export function city(season,room=null,ride=null) {
     box(x,y,z,width,len,.12,ink,m)
     box(x,y+len-width,z,width*1.65,width,.16,wood,m)
   }
-  function arch(x,y,z,w,h,col,m=0){
+  function archProfile(x,y,z,w,h){
     const r=w/2,t=y+h
-    face([[x-r,y,z],[x+r,y,z],[x+r,t-w*.69,z],[x+r*.69,t-w*.32,z],[x,t,z],[x-r*.69,t-w*.32,z],[x-r,t-w*.69,z]],col,1,m)
+    return [[x-r,y,z],[x+r,y,z],[x+r,t-w*.69,z],[x+r*.69,t-w*.32,z],[x,t,z],[x-r*.69,t-w*.32,z],[x-r,t-w*.69,z]]
+  }
+  function arch(x,y,z,w,h,col,m=0){
+    face(archProfile(x,y,z,w,h),col,1,m)
+  }
+  function entrance(){
+    // Join successive pointed arches all the way back to the recessed glass.
+    const profile=(z,w,top)=>archProfile(0,.59,z,w,top-.59)
+    let edge=profile(69.5,7.32,14.5)
+    function moulding(z,w,top,color,m=0){
+      const next=profile(z,w,top)
+      for(let i=1;i<edge.length;i++){
+        const j=(i+1)%edge.length
+        face([edge[i],edge[j],next[j],next[i]],color,1,m)
+      }
+      edge=next
+    }
+    moulding(68.52,7.32,14.5,ink)
+    moulding(68.52,6.6,14,rim,1)
+    moulding(68.58,6.38,13.86,gold)
+    moulding(68.8,6.08,13.72,ink)
+    moulding(69.15,5.36,13.25,0x744563,1)
+    moulding(69.18,5.18,13.13,ink)
+    moulding(69.36,5,13,0xffc676,2)
+    face(edge,0x6755aa,1,42)
+    box(0,.59,68.94,6.6,.13,1.12,stone,1)
+    for(const side of [-1,1]){
+      box(side*3.46,.59,68.64,.86,1.32,1.23,stone,1)
+      box(side*3.46,1.91,68.64,.94,.15,1.35,rim)
+      box(side*3.46,9.36,68.62,.86,.19,1.14,stone,1)
+      box(side*3.46,9.55,68.62,.92,.1,1.21,gold)
+    }
   }
   function glass(x,y,z,w,h,lit,col=windowColor()){
     arch(x,y-.1*h,z,w*1.35,h*1.25,ink)
@@ -376,13 +407,11 @@ export function city(season,room=null,ride=null) {
   for(const a of [-1,1]){
     for(let i=0;i<3;i++){
       const x=a*(3.25+i*1.04)
-      box(x,2,68.98,.42,4.15,.88,stone,1)
-      cone(x,6.14,68.98,.33,1.5,0,roof,6)
-      box(x,6.09,68.98,.56,.11,1,gold)
+      const z=i===0?68.55:68.98
+      box(x,2,z,.42,4.15,.88,stone,1)
+      cone(x,6.14,z,.33,1.5,0,roof,6)
+      box(x,6.09,z,.56,.11,1,gold)
     }
-    box(a*3.48,2,68.82,.38,8,.52,0xa28899,1)
-    beam(a*3.57,10,0,15,68.72,.44,rim)
-    beam(a*3.21,10,0,14.55,68.68,.18,gold)
     beam(a*6.6,19.5,0,28,69.25,.78,slate)
     beam(a*6.6,20.2,0,28.6,69.2,.26,rim)
     for(let j=1;j<=4;j++)glass(a*(5.2+2.6*j),7.8,72.4,1.35,5,true)
@@ -392,8 +421,7 @@ export function city(season,room=null,ride=null) {
 
   }
   dial(0,18.3,69,3.35)
-  arch(0,.41,69,6.6,13.59,ink)
-  arch(0,.41,68.94,5,12.59,0xffbc53,2)
+  entrance()
 
   for(const a of [-1,1]){
     face([[a*6,20,69.5],[a*6,20,79],[0,28,79],[0,28,69.5]],snow?0xc0cef1:roof,1,3)
