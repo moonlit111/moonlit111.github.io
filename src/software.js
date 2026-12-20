@@ -4,11 +4,13 @@ import {city} from './model.js'
 // It reuses the whole mesh, updating only when the camera or season changes.
 export function software(canvas){
   const ctx=canvas.getContext('2d',{alpha:false})
-  let mesh,background,season
+  let mesh,background,season,ids
   function load(index,image){
-    mesh=city(index).mesh
+    const cityData=city(index)
+    mesh=cityData.mesh
     background=image
     season=index
+    return cityData.homes
   }
   function resize(w,h){canvas.width=w;canvas.height=h}
   function draw(view){
@@ -19,11 +21,12 @@ export function software(canvas){
     ctx.filter='none'
     const im=ctx.getImageData(0,0,w,h)
     const pixels=new Uint32Array(im.data.buffer)
+    ids=new Uint8Array(w*h)
     const zBuffer=new Float32Array(w*h).fill(Infinity)
     const u=new Float32Array(3),v=new Float32Array(3),d=new Float32Array(3)
     const m=mesh
     for(let i=0;i<m.length;i+=21){
-      const k=m[i+6]
+      const k=m[i+6]%100
       if(k>=20 && k<26)continue
       for(let j=0;j<3;j++){
         const a=i+7*j
@@ -53,11 +56,12 @@ export function software(canvas){
         const id=x+y*w
         if(z<zBuffer[id]){
           pixels[id]=rgb
+          ids[id]=Math.floor(m[i+6]/100)
           zBuffer[id]=z
         }
       }
     }
     ctx.putImageData(im,0,0)
   }
-  return {load,resize,draw}
+  return {load,resize,draw,hit:(x,y)=>ids?.[x+y*canvas.width]||0}
 }

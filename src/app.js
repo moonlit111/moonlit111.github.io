@@ -1,11 +1,11 @@
 import {renderer,camera} from './render.js'
 import {effects,music} from './effects.js'
 import {paintIcons,glyph} from './icons.js'
-import {initPages} from './pages.js'
+import {initPages,projects} from './pages.js'
+import {streetView,cameraPath,passage,signs} from './street.js'
 
 const $=id=>document.getElementById(id)
 paintIcons()
-initPages()
 const world=$('world'),canvas=$('scene'),overlay=$('effects')
 const markers=[...$('sites').children],seasons=[...$('seasons').children]
 markers.forEach(el=>el.append(document.createElement('i')))
@@ -36,8 +36,9 @@ function updateMotion(){
 updateMotion()
 $('motion').onclick=()=>{paused=!paused;updateMotion();dirty=true}
 $('labels').onclick=()=>{
-  const show=$('sites').hidden
-  $('sites').hidden=!show
+  const nav=street?$('houses'):$('sites')
+  const show=nav.hidden
+  nav.hidden=!show
   icons('labels','eye',show?'隐藏入口':'显示入口')
   $('labels').setAttribute('aria-pressed',show)
   dirty=true
@@ -58,6 +59,50 @@ const fx=effects(overlay)
 const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,10.4,27]})
 let state=defaults(),time=1,last=0,dirty=true,w,h,base,view,ready=false
 let season=2,quality=2
+let street=false,flight=null,homes,hover=0,streetLight=0
+let returnView=defaults(),lastHit=0
+const houseSigns=signs($('houses'),projects,highlight)
+function highlight(id){
+  if(id===hover)return
+  hover=id
+  houseSigns.highlight(id)
+  world.classList.toggle('point',id>0)
+  dirty=true
+}
+function pick(e){
+  if(!street || flight || !ready || !view)return 0
+  return (gpu||cpu).hit(Math.floor(e.clientX*w/world.clientWidth),Math.floor(e.clientY*h/world.clientHeight))
+}
+function goToStreet(active){
+  if(active===street)return
+  if(active && !flight)returnView=structuredClone(state)
+  street=active
+  highlight(0)
+  document.body.classList.toggle('street',active)
+  $('street-tools').hidden=!active
+  $('houses').hidden=!active
+  $('sites').hidden=false
+  $('labels').setAttribute('aria-pressed',true)
+  icons('labels','eye','隐藏入口')
+  const to=active?streetView(w,h,base):returnView
+  const duration=active?1420:970
+  const noAnimation=paused || location.hash.startsWith('#projects/')
+  if(noAnimation){
+    flight=null
+    state=structuredClone(to)
+    streetLight=Number(active)
+  }else{
+    flight={from:structuredClone(state),to,duration,start:performance.now(),progress:0,dim:streetLight}
+  }
+  document.body.classList.toggle('travel',!!flight)
+  dirty=true
+}
+$('leave').onclick=e=>{
+  e.preventDefault()
+  history.pushState(null,'',location.pathname+location.search)
+  document.title='Moonlit111 · 月光魔法学院'
+  goToStreet(false)
+}
 try{
   const saved=localStorage.getItem('moonlit-season')
   if(['0','1','2','3'].includes(saved))season=Number(saved)
@@ -78,6 +123,10 @@ function resize(){
   }
   base=Math.min(h/78,w/(ratio<.65?91:99))
   ;(gpu||cpu).resize(w,h)
+  if(street){
+    if(flight)flight.to=streetView(w,h,base)
+    else state=streetView(w,h,base)
+  }
   // Particle sprites retain their own pixel grid, independent of geometry.
   const fxStep=Math.max(1,Math.round(world.clientHeight*dpr/420))
   overlay.width=Math.ceil(world.clientWidth*dpr/fxStep)
@@ -96,7 +145,7 @@ $('quality').onclick=()=>{
 }
 function seasonTo(i,show=true){
   season=i
-  ;(gpu||cpu).load(i,sky)
+  homes=(gpu||cpu).load(i,sky)
   seasons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
   if(show && !paused)fx.trigger(.5,.6,i,true)
   try{localStorage.setItem('moonlit-season',String(i))}catch{}
@@ -104,10 +153,12 @@ function seasonTo(i,show=true){
 }
 seasons.forEach((b,i)=>b.onclick=()=>{if(ready && i!==season)seasonTo(i)})
 function reset(){
-  state=defaults();dirty=true
+  if(flight)return
+  state=street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
 function zoom(factor,x=.5,y=.5){
+  if(flight)return
   const before=state.zoom
   state.zoom=clamp(state.zoom*factor,.22,24)
   const delta=(1/before-1/state.zoom)/base
@@ -130,6 +181,7 @@ function pivot(){
 $('near').onclick=()=>zoom(1.3)
 $('far').onclick=()=>zoom(1/1.3)
 function move(x,y,pan){
+  if(flight)return
   if(pan){
     translateFocus(-x*w/(state.zoom*base),y*h/(state.zoom*base))
   }else{
@@ -142,6 +194,7 @@ const pointers=new Map()
 let travel=0
 world.oncontextmenu=e=>e.preventDefault()
 world.onpointerdown=e=>{
+  if(flight)return
   if(!pointers.size && e.button===0 && !e.shiftKey)pivot()
   world.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
@@ -149,7 +202,14 @@ world.onpointerdown=e=>{
 }
 world.onpointermove=e=>{
   const id=e.pointerId
-  if(!pointers.has(id))return
+  if(!pointers.has(id)){
+    if(street && e.pointerType==='mouse' && performance.now()-lastHit>48){
+      lastHit=performance.now()
+      highlight(pick(e))
+    }
+    return
+  }
+  highlight(0)
   const [x,y]=pointers.get(id),dx=e.clientX-x,dy=e.clientY-y
   travel+=Math.hypot(dx,dy)
   pointers.set(id,[e.clientX,e.clientY])
@@ -163,8 +223,13 @@ world.onpointermove=e=>{
     move(dx/2/width,dy/2/height,true)
   }
 }
+world.onpointerleave=()=>highlight(0)
 world.onpointerup=e=>{
-  if(travel<5 && !paused && e.button===0)fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
+  if(travel<5 && e.button===0 && pointers.has(e.pointerId)){
+    const id=pick(e)
+    if(id)location.hash='projects/'+projects[id-1].id
+    else if(!paused && !street)fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
+  }
   pointers.delete(e.pointerId)
 }
 world.onlostpointercapture=world.onpointercancel=e=>pointers.delete(e.pointerId)
@@ -174,6 +239,8 @@ world.addEventListener('wheel',e=>{
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='Escape' && street){$('leave').click();return}
+  if(flight)return
   if(e.key.startsWith('Arrow') && !e.repeat && !e.shiftKey)pivot()
   switch(e.key){
     case 'ArrowRight':move(.04,0,e.shiftKey);break
@@ -190,6 +257,7 @@ window.addEventListener('keydown',e=>{
 
 const sites=[[-28,12,22],[0,20,37],[28,11,22]]
 function placeLabels(){
+  if(street){houseSigns.position(homes,view);return}
   if($('sites').hidden)return
   const width=world.clientWidth,height=world.clientHeight
   const occupied=[]
@@ -212,6 +280,18 @@ function placeLabels(){
 function tick(now){
   requestAnimationFrame(tick)
   const dt=Math.min(.09,(now-last)/1000)
+  if(flight){
+    const t=paused?1:clamp((now-flight.start)/flight.duration,0,1)
+    flight.progress=t
+    state=cameraPath(flight.from,flight.to,t)
+    streetLight=flight.dim+(Number(street)-flight.dim)*t
+    dirty=true
+    if(t===1){
+      state=structuredClone(flight.to)
+      flight=null
+      document.body.classList.remove('travel')
+    }
+  }
   if(!ready||(!dirty && (paused || $('panel').open || dt<1/31)))return
   last=now
   if(!paused)time+=dt
@@ -221,13 +301,14 @@ function tick(now){
     cpu?.draw(view)
     dirty=false
   }
-  gpu?.draw(view,time)
+  gpu?.draw(view,time,streetLight,hover)
   const sx=overlay.width/w,sy=overlay.height/h
   const effectsView={...view,w:overlay.width,h:overlay.height,unit:view.unit*sy,project(...p){
     const [x,y]=view.project(...p)
     return [x*sx,y*sy]
   }}
   fx.draw(effectsView,time,paused?0:dt,season)
+  if(flight)passage(overlay,effectsView,flight.progress)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false})
 canvas.addEventListener('webglcontextrestored',()=>{
@@ -240,4 +321,5 @@ if(!gpu){
 resize()
 seasonTo(season,false)
 ready=true
+initPages(goToStreet)
 requestAnimationFrame(tick)

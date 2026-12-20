@@ -28,11 +28,11 @@ export function effects(canvas){
   const gate=spell(portal)
   const spells=[]
   const {sin,cos,floor}=Math
-  const flakes=Array.from({length:220},()=>[Math.random(),Math.random(),Math.random()])
+  const flakes=Array.from({length:62},()=>[Math.random(),Math.random(),Math.random()])
   function trigger(x,y,season,change=false){
     if(change)spells.length=0
     spells.push({x,y,change,...spell(change?cast:burst,{palette:palettes[season]})})
-    if(spells.length>4)spells.shift()
+    if(spells.length>1)spells.shift()
   }
   function draw(view,time,dt,season){
     const {w,h,unit,project,right,up}=view
@@ -59,8 +59,8 @@ export function effects(canvas){
       if(i<65 && b<.6 && sin(time*k*2+a*40)>.87)star(a*w,b*h*.43,'#fff4cd')
       if(i%2===0 && season!==3)continue
       const x=(a*w+sin(b*45+time*k)*6+time*(season===1?2:6)*k+w)%w
-      const y=(b*h+time*[12,-6,16,19][season]*k+sin(time*2+a*14)*3+h*200)%h
-      ctx.globalAlpha=.42+.47*(1+sin(a*23+time*2))*.5
+      const y=(b*h+time*[7,-4,9,12][season]*k+sin(time*2+a*14)*3+h*200)%h
+      ctx.globalAlpha=.29+.32*(1+sin(a*23+time*2))*.5
       const color=palettes[season][c<.74?2:3]
       if(season===1 || i%17===2){
         if(c>.77)star(x,y,color)
@@ -72,8 +72,8 @@ export function effects(canvas){
       }
     }
     ctx.globalAlpha=1
-    for(let j=0;j<3;j++){
-      const phase=(time*.118+j*.33)%1
+    for(let j=0;j<1;j++){
+      const phase=(time*.063+j*.33)%1
       if(phase>.27)continue
       const x=(.24+j*.36-phase)*w,y=(.01+phase*.47)*h
       for(let i=0;i<26;i++){
@@ -86,9 +86,11 @@ export function effects(canvas){
     for(let i=spells.length-1;i>=0;i--){
       const s=spells[i]
       if(s.change){
-        s.paint(ctx,dt*1.35,...project(0,.6,13),Math.min(w,h)/355)
+        ctx.globalAlpha=.5
+        s.paint(ctx,dt*1.6,...project(0,.6,13),Math.min(w,h)/850)
+        ctx.globalAlpha=1
       }else{
-        const k=Math.min(w,h)/470
+        const k=Math.min(w,h)/1050
         s.paint(ctx,dt,s.x*w,s.y*h+28*k,k)
       }
       if(s.fx.done())spells.splice(i,1)

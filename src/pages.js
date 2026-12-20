@@ -1,22 +1,22 @@
 import {glyph} from './icons.js'
 
 const profile='https://github.com/moonlit111'
-const projects=[
-  {name:'拼豆图纸工坊',repo:'PerlerBeadsBlueprintGenerator',stack:'JavaScript · Canvas · IndexedDB',live:'打开工坊',
+export const projects=[
+  {id:'beads',short:'拼豆工坊',name:'拼豆图纸工坊',repo:'PerlerBeadsBlueprintGenerator',stack:'JavaScript · Canvas · IndexedDB',live:'打开工坊',
     text:'从像素画或照片提取拼豆图纸，匹配色卡、精简零散颜色。拼制时可以分板标记进度，最后导出图纸和用量清单。'},
-  {name:'PianoPlayer',stack:'C# · Windows · Android',
+  {id:'piano',short:'PianoPlayer',name:'PianoPlayer',stack:'C# · Windows · Android',
     text:'两款独立的 MIDI 乐曲准备与播放应用，分别面向 Windows 和 Android。'},
-  {name:'DeskMate',repo:'deskmate',stack:'Vue 3 · FastAPI · TypeScript',
+  {id:'deskmate',short:'DeskMate',name:'DeskMate',repo:'deskmate',stack:'Vue 3 · FastAPI · TypeScript',
     text:'把讲义、课件、笔记和待办放在同一门课程里。提问后可以沿着回答中的引用回到原文，也可以把复习目标拆成每日任务。'},
-  {name:'AegisAudit',repo:'aegis-audit',stack:'Rust · Svelte · SQLite',
+  {id:'aegis',short:'AegisAudit',name:'AegisAudit',repo:'aegis-audit',stack:'Rust · Svelte · SQLite',
     text:'面向源码与二进制文件的安全分析项目，由多个智能体协作完成审计与验证。'},
-  {name:'SQL 智学',repo:'sql-coach',stack:'JavaScript · sql.js',live:'开始练习',
+  {id:'sql',short:'SQL 智学',name:'SQL 智学',repo:'sql-coach',stack:'JavaScript · sql.js',live:'开始练习',
     text:'选一个业务场景，生成练习数据库和题目。SQL 在浏览器里执行，判题器比对查询结果，答疑助手解释错题。'},
-  {name:'三维弹球',repo:'WinXPSpaceCadetPinball',stack:'WebAssembly · JavaScript',live:'在线试玩',
+  {id:'pinball',short:'三维弹球',name:'三维弹球',repo:'WinXPSpaceCadetPinball',stack:'WebAssembly · JavaScript',live:'在线试玩',
     text:'在网页里运行 Windows XP 风格的太空弹球，直接从浏览器进入弹球桌。'},
-  {name:'在线五子棋',stack:'Python',
+  {id:'gomoku',short:'五子棋',name:'在线五子棋',stack:'Python',
     text:'Web 开发课程作品，支持在线对战和棋局复盘。'},
-  {name:'鸿蒙校园纸品店',stack:'ArkTS',
+  {id:'harmony',short:'鸿蒙商城',name:'鸿蒙校园纸品店',stack:'ArkTS',
     text:'软件工程课程作品，围绕校园纸品选购设计的鸿蒙商城。'}
 ]
 
@@ -65,8 +65,8 @@ const about=`<article><div class="intro">
   <p>我关注安全分析、AI 智能体和轻量的网页交互。有些项目从学习里的小问题开始，比如怎样让课程问答指回讲义原文，或者怎样在浏览器里判断两条 SQL 的结果是否相同。</p>
   <p>我也喜欢音乐和像素画。工坊里有处理 MIDI 的工具，还有一台能把小猫变成拼豆图纸的编辑器。</p>
   </article><footer>${outside('GitHub 主页',profile)}<a href="#projects">项目工坊</a><a href="#blog">博客书阁</a></footer>`
-function projectList(filter){
-  return projects.filter(p=>filter===0 || Boolean(p.repo)===(filter===1)).map(p=>`<article>
+function projectList(filter,items=projects){
+  return items.filter(p=>filter===0 || Boolean(p.repo)===(filter===1)).map(p=>`<article>
     <h3>${p.name}</h3>
     <small>${p.repo?'公开仓库':'私有项目'}　${p.stack}</small>
     <p>${p.text}</p>
@@ -74,7 +74,7 @@ function projectList(filter){
     </article>`).join('')
 }
 
-export function initPages(){
+export function initPages(onScene){
   const panel=document.querySelector('#panel'),page=document.querySelector('#page'),heading=document.querySelector('#heading')
   const home=document.title
   const titles={about:['关于我','hat'],projects:['项目工坊','flask'],blog:['博客书阁','book']}
@@ -82,10 +82,13 @@ export function initPages(){
   function route(){
     const hash=location.hash.slice(1)
     const post=posts.find(p=>'blog/'+p.id===hash)
-    const section=post?'blog':hash
-    if(!Object.hasOwn(titles,section)){
+    const street=hash==='projects'||hash.startsWith('projects/')
+    const project=projects.find(p=>'projects/'+p.id===hash)
+    const section=post?'blog':street?'projects':hash
+    onScene(street)
+    if(!Object.hasOwn(titles,section) || hash==='projects'){
       panel.close()
-      document.title=home
+      document.title=street?'项目工坊 · Moonlit111':home
       anchor?.focus({preventScroll:true})
       return
     }
@@ -94,7 +97,10 @@ export function initPages(){
     glyph(heading.firstChild,icon)
     document.title=(post?.title||title)+' · Moonlit111'
     if(section==='about')page.innerHTML=about
-    if(section==='projects'){
+    if(project){
+      document.title=project.name+' · Moonlit111'
+      page.innerHTML=projectList(0,[project])+'<footer><a href="#projects">‹ 回到项目街</a><a href="#projects/list">项目列表</a></footer>'
+    }else if(section==='projects'){
       page.innerHTML=`<div class="filters" role="group" aria-label="项目范围"><button>全部</button><button>公开</button><button>私有</button></div><div id="list"></div><footer>${outside('浏览全部公开仓库',profile+'?tab=repositories')}</footer>`
       const filters=[...page.querySelectorAll('button')]
       filters.forEach((b,i)=>b.onclick=()=>{
@@ -111,7 +117,7 @@ export function initPages(){
     page.focus({preventScroll:true})
   }
   function close(){
-    history.replaceState(null,'',location.pathname+location.search)
+    history.replaceState(null,'',location.pathname+location.search+(location.hash.startsWith('#projects/')?'#projects':''))
     route()
   }
   panel.oncancel=e=>{e.preventDefault();close()}

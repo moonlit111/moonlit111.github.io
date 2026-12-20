@@ -8,16 +8,16 @@ uniform vec3 rightAxis,upAxis,depthAxis,origin;
 uniform vec4 lens;
 uniform float time;
 out vec3 p,col;
-flat out int kind;
+flat out int kind,houseId;
 void main(){
-  p=point; col=paint; kind=int(surface);
+  p=point; col=paint; kind=int(surface)%100; houseId=int(surface)/100;
   if(kind>=10 && kind<17){
     float j=surface-10.;
     p.z+=.11*j*sin(time*4.-j*.9);p.y+=.045*j*cos(time*3.-j*.7);
   }
   if(kind==9)p.y+=.32*sin(time*1.6+p.x*.03);
   if(kind==17 || kind==18){
-    float angle=kind==17 ? -time*.18 : 1.65-time*.015;
+    float angle=kind==17 ? -time*.024 : 1.65-time*.002;
     vec2 center=vec2(0.,2.8+.71*18.3);
     p.xy=center+mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(p.xy-center);
   }
@@ -30,11 +30,11 @@ void main(){
     col*=1.24-life*.31;
   }
   if(kind==26){
-    p.y+=1.55*sin(time*.71+point.x*.33);
+    p.y+=.61*sin(time*.49+point.x*.33);
     p.x+=.6*cos(time*.62+point.z*.12);
   }
   if(kind>=50){
-    float i=surface-50., v=time*1.34+i*9.67;
+    float i=surface-50., v=time*.89+i*9.67;
     float d=mod(v,44.);
     float a=3.14159*step(22.,d);
     vec3 loc=vec3((2.*mod(i,2.)-1.)*(3.46+.42*mod(i,3.)),.08,2.+abs(22.-d));
@@ -52,14 +52,14 @@ void main(){
       }
     }
     if(i>=40.){
-      a=v*.156+3.14159;
+      a=v*.075+3.14159;
       loc=vec3(-cos(a)*36.,16.+sin(a*4.+i)*3.,27.-sin(a)*27.);
     }else if(point.y<=.54 && paint.r<35. && point.y>=0.) {
       p.z+=sign(p.x)*sin(v*5.)*.2;
     }
     if(p.y>.15)p.y+=.069*abs(sin(v*5.));
     p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;
-    p*=vec3(1.42,1.12,1.42);
+    p*=vec3(1.17,1.04,1.17);
     p+=loc;
   }
   vec3 v=p-origin;
@@ -71,16 +71,19 @@ layout(location=0) in vec3 point;
 layout(location=2) in float surface;
 void main(){
   gl_Position=vec4((point.xz-vec2(0.,27.)+vec2(.55,.38)*point.y)/68.,-point.y/65.,1.);
-  if(surface>=8.)gl_Position=vec4(2.,2.,2.,1.);
+  if(int(surface)%100>=8)gl_Position=vec4(2.,2.,2.,1.);
 }`
 const frag = `#version 300 es
 precision highp float;
 in vec3 p,col;
 uniform highp sampler2D shadows;
-flat in int kind;
+flat in int kind,houseId;
+uniform float street;
+uniform int selected;
 uniform int season;
 uniform float time;
-out vec4 outColor;
+layout(location=0) out vec4 outColor;
+layout(location=1) out vec4 pick;
 float hash(vec2 p){
   vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
   a+=dot(a,a.yzx+33.33);
@@ -164,6 +167,12 @@ void main(){
       c+=vec3(80,40,9)*exp(-length(cell)*.97);
     }
   }
+  if(street>0.){
+    float side=smoothstep(14.,21.,abs(p.x))+smoothstep(32.,39.,p.z)+smoothstep(2.,9.,-p.z);
+    if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
+    if(houseId!=0 && houseId==selected)c=c*1.17+vec3(46,27,6);
+  }
+  pick=vec4(float(houseId)/255.,0.,0.,1.);
   outColor=vec4(floor(c/9.+.5)*9./255.,gl_FragCoord.z);
 }`
 const quad=`#version 300 es
@@ -272,6 +281,8 @@ export function renderer(canvas){
     gl.enableVertexAttribArray(i)
     gl.vertexAttribPointer(i,i===2?1:3,gl.FLOAT,false,28,i*12)
   }
+  texture(3)
+  const ids=gl.getParameter(gl.TEXTURE_BINDING_2D)
   let count,season
   function resize(w,h){
     canvas.width=w;canvas.height=h
@@ -283,10 +294,14 @@ export function renderer(canvas){
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,ids,0)
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
   }
   function load(index,image){
     season=index
-    const {mesh}=city(season)
+    const {mesh,homes}=city(season)
     count=mesh.length/7
     gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
     gl.activeTexture(gl.TEXTURE1)
@@ -298,11 +313,13 @@ export function renderer(canvas){
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.drawArrays(gl.TRIANGLES,0,count)
     gl.viewport(0,0,canvas.width,canvas.height)
-
+    return homes
   }
 
-  function draw({w,h,right,up,depth,target,unit,cx,cy},time){
+  function draw({w,h,right,up,depth,target,unit,cx,cy},time,street=0,selected=0){
     gl.useProgram(main)
+    gl.uniform1i(gl.getUniformLocation(main,"selected"),selected)
+    gl.uniform1f(gl.getUniformLocation(main,"street"),street)
     gl.uniform1i(gl.getUniformLocation(main,'shadows'),2)
     gl.enable(gl.DEPTH_TEST)
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
@@ -334,5 +351,16 @@ export function renderer(canvas){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[3]?(rgba[3]/255*2-1)*135:0
   }
-  return {resize,load,draw,pivot}
+  // A second framebuffer attachment tracks visible house fragments through
+  // occlusion, so any visible wall or tile works from any camera angle.
+  function hit(x,y){
+    const rgba=new Uint8Array(4)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+    gl.readBuffer(gl.COLOR_ATTACHMENT1)
+    gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+    gl.readBuffer(gl.COLOR_ATTACHMENT0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    return rgba[0]
+  }
+  return {resize,load,draw,pivot,hit}
 }

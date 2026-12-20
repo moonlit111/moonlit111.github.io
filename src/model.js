@@ -1,6 +1,7 @@
 // The avenue runs along +Z. One unit is about one metre.
 export function city(season) {
-  let cursor=0
+  let cursor=0,building=0
+  const homes=[]
   let seed = 113
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
@@ -28,7 +29,7 @@ export function city(season) {
     for(let i=2;i<p.length;i++){
       for(const q of [points[0],points[i-1],points[i]]){
         vertices[cursor++]=q[0];vertices[cursor++]=q[1];vertices[cursor++]=q[2]
-        vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m
+        vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m+building*100
       }
     }
   }
@@ -350,9 +351,22 @@ export function city(season) {
   const grass=[0x658362,0x378564,0xb16d36,0xb7d5f7][season]
   // Rock strata, curtain walls and hanging crystals around the island.
   function island(x,z,w,d,y,deep){
-    const n=w>20?56:14
+    const main=w>20,n=main?80:19
     local(x,z,0,()=>{
-      const pt=(i,r,h)=>[sin(tau*i/n)*w*r,y+h,-cos(tau*i/n)*d*r]
+      // Several scales of erosion give the headlands different profiles.
+      // Keep the lips of the two waterfalls flush with the canals.
+      const contour=Array.from({length:n},(_,i)=>{
+        const t=tau*i/n
+        const remote=Math.min(1,Math.max(0,(Math.abs(Math.abs(w*sin(t))-2.8-16)-.3)/4))
+        const relief=.066*sin(5*t+.7)+.094*sin(3*t-.2)+.052*cos(9*t)+.042*sin(16*t-.7)+.041*(rand()-.5)
+        const lip=cos(t)>.7?remote:1
+        return main?1+lip*Math.max(-.043,relief+.082):1+.91*relief
+      })
+      const pt=(i,r,h)=>{
+        let t=tau*i/n,k=contour[i%n]
+        const depth=h<-.9?h*(.76+.18*sin(5*t)+.17*cos(3*t)+.28*k):h
+        return [sin(t)*w*r*k,y+depth,-cos(t)*d*r*k]
+      }
       for(let i=0;i<n;i++){
         const f=.7+rand()*.32
         face([[0,y,0],pt(i,1,0),pt(i+1,1,0)],grass,1,5)
@@ -364,7 +378,19 @@ export function city(season) {
         const r=w*(2.94/n)
         cone(xx,y-deep*(.6+rand()*.65),zz,.02,deep*.48,r,pick([0x3b2959,0x513666,0x272047]),6,1)
         cone(xx,y-deep*.7,zz,r*.45,deep*.67,r*1.6,pick([0x452a5a,0x372451,0x4a365e]),6,1)
-        if(i%3===0)crystal(xx*1.075,y-deep*.41,zz*1.075,r*.45)
+        if(i%5===0)crystal(xx*1.075,y-deep*.41,zz*1.075,r*.54)
+        if(main && contour[i]>1.065){
+          const [sx,,sz]=pt(i,.96,0)
+          const b=1.6+rand()*1.25, height=rand()*2.2
+          cone(sx,-3,sz,b,3+height,b*.8,0x59446a,7,1)
+          cone(sx,height,sz,b*.87,.53,b*.79,grass,7,5)
+          cone(sx,height+.53,sz,b*.79,.01,0,grass,7,5)
+          if(contour[i]>1.13 && i%2===0 && (sz>7 || Math.abs(sx)>7)){
+            dy=height+.54
+            tree(sx,sz,3+rand()*3)
+            dy=0
+          }
+        }
       }
     })
   }
@@ -392,6 +418,15 @@ export function city(season) {
       lamp(a*16.8,38+j*4,5)
     }
   }
+  // Two rows along the fountain lane. Record the exact triangle ranges for
+  // picking and an anchor above each roof for keyboard-accessible signs.
+  function shop(id,x,z,angle,width,height,paint,roofColor,style){
+    building=id+1
+    const start=cursor
+    house(x,z,angle,width,height,paint,roofColor,style)
+    homes[id]={start,end:cursor,anchor:[x-3*sin(angle),height+width*.69,z+3*cos(angle)]}
+    building=0
+  }
   // Canal with falls and cobbled bridges. Animated strips flow down the cliffs.
   for(const a of [-1,1]){
     const x=a*19
@@ -415,11 +450,13 @@ export function city(season) {
     house(a*27.5,23,-a*.22,8,7.7,0xffb473,a<0?0x844189:0x9c354b,a<0?2:0)
     house(a*28.5,17,-a*2.96,6.6,5.9,0xb37c61,0x563c77,1)
     house(a*23.65,38,-a*.31,6.5,6.7,0x956995,0x77376a,3)
-    house(a*10.4,7,-a*.28,7.8,6.85,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
-    house(a*9.36,17,-a*1.29,7.5,6,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
-    house(a*10,26,-a*1.12,7.3,7,0xfca35b,0x883469,3)
-    for(const [x,z,h] of [[4,3,4],[12,3,5],[14,14,6],[15,21,5],[22,9,5],[25,11,4],
-      [34,20,5],[35,26,6],[35,32,5],[32,37,8],[29,40,6],[18,46,6],[9,53,5],[4,53,4],[7,21,3]]){
+    const offset=a<0?0:4
+    shop(offset,     a*9.8,1.9,-a*.62,7.1,6.5,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
+    shop(offset+1,   a*8.6,10.6,-a*1.44,6.9,5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
+    shop(offset+2,   a*8.4,19.5,-a*1.58,7.1,6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
+    shop(offset+3,   a*8.6,28.5,-a*1.32,7.3,6.3,0xfca35b,a<0?0xad4636:0x623668,3)
+    for(const [x,z,h] of [[4,3,4],[16,3,4],[15.4,14,4],[15.6,21,4],[22,9,5],[25,11,4],
+      [34,20,5],[35,26,6],[35,32,5],[32,37,8],[29,40,6],[18,46,6],[9,53,5],[4,53,4],[6,23.8,2.7]]){
       tree(a*x,z,h*(.84+.3*rand()))
     }
     for(let z of [3.4,10.8,18,24,36])lamp(a*4.7,z,z===36?3.2:0)
@@ -431,10 +468,11 @@ export function city(season) {
     for(let i=0;i<48;i++){
       let t=.12+rand()*2.9
       if(Math.abs(40*sin(t)-19)<3) continue
-      box(40*a*sin(t),0,27-28.5*cos(t),1+rand(),.5+rand()*1.16,1.5,pick(leafColors),5)
+      if(i%4===0)box(38*a*sin(t),0,27-27*cos(t),1+rand(),.5+rand()*1.16,1.5,pick(leafColors),5)
     }
     // Waterfront crenellations
     for(let j=0;j<19;j++){
+      if(j%7>3)continue
       const t=.65+j*.092
       local(a*38.9*sin(t),27-28*cos(t),a*t,()=>{
         box(0,0,0,3.9,.75,.9,stone,1)
@@ -474,8 +512,7 @@ export function city(season) {
     })
   }
   for(const a of [-1,1]){
-    stall(7.7*a,3.28,-a*.14,a<0?0xb53f65:0x187577)
-    stall(12*a,4.1,-a*.15,0x8646a5)
+    stall(24.4*a,21.2,-a*.14,a<0?0xb53f65:0x187577)
     stall(34*a,21,-a*1.45,0x346ab0)
     // Canal coping and bridge approach
     for(const e of [-1,1]){
@@ -539,8 +576,8 @@ export function city(season) {
     for(let i=0;i<6;i++)box(x,y,z,.42,.49,.42,0xba9ac9,20+i)
   }
   // Buoyant paper lanterns drift in the air lanes beside the towers.
-  for(let i=0;i<32;i++){
-    const t=i*tau/32
+  for(let i=0;i<13;i++){
+    const t=i*tau/13
     const x=42*sin(t),z=27+30*cos(t),y=5+rand()*12
     if(Math.abs(x)<13)continue
     box(x,y,z,.54,.79,.54,0xffae47,26)
@@ -549,7 +586,7 @@ export function city(season) {
     box(x,y-.7,z,.066,.16,.066,0xffcc66,26)
   }
   // Every apprentice is a low-poly figure. The vertex shader drives each gait.
-  for(let i=0;i<44;i++){
+  for(const i of [1,3,6,8,11,14,23,26,32,35,40]){
     const m=50+i, tint=pick([0x4a38ad,0x59237d,0xbc313e,0x1e6883,0x263874,0x973269])
     for(const sign of [-1,1]){
       box(sign*.2,0,0,.29,.53,.32,ink,m)
@@ -585,5 +622,5 @@ export function city(season) {
     }
   }
   if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
-  return {mesh:vertices.subarray(0,cursor)}
+  return {mesh:vertices.subarray(0,cursor),homes}
 }

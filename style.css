@@ -118,3 +118,27 @@ h2 canvas{width:38px;height:38px}
 @media(max-width:360px){.brand img{display:none}.tools .frame,.tools .github{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .paused *{animation-play-state:paused!important}
+
+/* The camera glides to the central street before these signs appear. */
+#street-tools{position:absolute;top:clamp(22px,5vh,50px);left:var(--pad);display:flex;gap:14px}
+#street-tools[hidden],#houses[hidden],.street .brand,.street #seasons,.street .hint,.street-hint,.street #sites{display:none}
+.street header{justify-content:flex-end}
+.street .street-hint{position:absolute;display:block;bottom:4vh;left:50%;transform:translateX(-50%);white-space:nowrap;padding:7px 17px;font:15px/1.5 system-ui,sans-serif;background:#160e29d9;color:#ffdfa4;pointer-events:none}
+#street-tools a{font-size:20px;padding:8px 12px}
+#houses{position:absolute;inset:0;pointer-events:none;transition:opacity .2s}
+#houses a{position:absolute;pointer-events:auto;transform:translate(-50%,-100%);height:34px;padding:0 10px;color:#ffe9b7;white-space:nowrap;font-size:18px;border:2px solid #d5a45f;box-shadow:0 0 0 2px #1a1025,0 3px 0 2px #1a102589,inset 0 2px #875151;background:#38223e;text-shadow:1px 2px #1a1025}
+#houses a i{animation:none;top:calc(100% + 6px);width:12px;left:calc(50% - 6px)}
+#houses a.active,#houses a:hover,#houses a:focus-visible{background:#794331;color:#fff4b1;border-color:#fff8bc;box-shadow:0 0 0 2px #2c113a,0 0 12px #fff3a2}
+#world.point{cursor:pointer}
+.travel #houses,.travel #sites,.travel .street-hint{opacity:0}
+.travel #houses a,.travel #sites a{pointer-events:none}
+@media(max-width:670px),(max-height:520px){
+  #street-tools{top:max(18px,env(safe-area-inset-top));gap:9px}
+  #street-tools a{font-size:15px;padding:6px 5px;height:34px}
+  #houses a{font-size:15px;height:28px;padding:0 5px}
+  .street .view{bottom:16px}
+  .street .street-hint{bottom:62px;font-size:12px;padding:3px 8px}
+}
+@media(max-width:370px){.street .tools #motion{display:none}}
+@media(max-height:520px){.street .street-hint{display:none}}
+@media(max-width:670px){.street .tools .github{display:none}}
