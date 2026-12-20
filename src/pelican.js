@@ -30,7 +30,21 @@ export function makeRide({t,lift},g){
     }
     ball(x,y,z,.17,.17,.19,gold)
   }
-  for(const a of [-1,1])wheel(1.63*a,1,0,1)
+  for(const a of [-1,1]){
+    wheel(1.63*a,1,0,1)
+    for(let j=0;j<14;j++){
+      const p=i=>[1.63*a+1.138*cos(.43+i*.157),1+1.138*sin(.43+i*.157)]
+      beam(...p(j),...p(j+1),-.11,.083,red)
+    }
+    for(const d of [-1,1])beam(1.63*a,1,1.63*a+d*.88,1.78,-.12,.045,gold)
+    box(a*1.63,.93,-.2,.18,.15,.09,cream)
+  }
+  ball(1.56,2.57,0,.275,.224,.202,wood)
+  ball(1.74,2.58,-.03,.138,.176,.168,0xffeb68)
+  for(let i=0;i<12;i++){
+    const a=i*PI/6+spin
+    box(.388*cos(a),1.057+.388*sin(a),-.254,.072,.073,.076,gold)
+  }
   for(const [x,y,u,v] of [[-1.63,1,0,1.08],[-1.63,1,-.53,2.52],[0,1.08,-.53,2.52],[0,1.08,1.19,2.36],[1.19,2.36,-.53,2.52],[1.63,1,1.12,2.75]]){
     beam(x,y,u,v,-.13,.185,ink)
     beam(x,y,u,v,-.16,.11,red)
@@ -57,17 +71,45 @@ export function makeRide({t,lift},g){
   for(let i=0;i<3;i++)beam(-1.24,3.57+bob,-2.61+i*.12,4.27-i*.34+bob,0,.42,i===0?ink:cream)
   ball(.58,4.44+bob,0,.72,1.39,.66,cream)
   ball(.87,5.48+bob,0,.91,.85,.82,white)
-  // Pelican's characteristic long bill with a deep, rounded throat pouch.
-  for(const e of [-1,1]){
-    const z=e*.43
-    face([[1.2,5.42+bob,z],[4.43,5.02+bob,z],[4.06,4.64+bob,z],[3.32,4.19+bob,z],[2.52,4.02+bob,z],[1.77,4.25+bob,z],[1.23,4.83+bob,z]],orange)
-    beam(1.31,5.37+bob,4.45,5.035+bob,z,.24,yellow)
-    beam(1.43,5.21+bob,4.38,4.95+bob,z*1.03,.059,0x983933)
-    ball(1.22,5.69+bob,e*.71,.214,.255,.112,ink)
-    ball(1.29,5.78+bob,e*.804,.071,.075,.045,white)
+  // Joined cross-sections give the pouch its curved underside and tapered tip.
+  const profile=[[1.22,5.39,4.86,.38],[1.55,5.37,4.5,.54],[1.96,5.32,4.12,.601],
+    [2.45,5.26,3.98,.62],[2.91,5.19,4.03,.57],[3.36,5.13,4.19,.49],
+    [3.84,5.08,4.49,.37],[4.24,5.04,4.81,.24],[4.46,5.01,4.93,.115]]
+  function throat(i,j){
+    const [x,y,low,width]=profile[i],a=j*PI/12
+    return [x,bob+y-.072-(y-.072-low)*sin(a),width*cos(a)]
   }
-  face([[1.26,5.45+bob,-.43],[4.42,5.13+bob,-.43],[4.42,5.13+bob,.43],[1.26,5.45+bob,.43]],0xffdf62)
-  ball(4.39,4.99+bob,0,.139,.177,.457,yellow)
+  for(let i=0;i<profile.length-1;i++){
+    for(let j=0;j<12;j++){
+      const col=j===0||j===11?0xa54537:j===2||j===9?0xffb744:orange
+      face([throat(i,j),throat(i+1,j),throat(i+1,j+1),throat(i,j+1)],col,1.13-.39*sin(j*PI/12))
+    }
+    function upper(u,l){
+      const [x,y,,width]=profile[u]
+      return [x,y+bob-.08+.227*sin(l*PI/8),width*cos(l*PI/8)]
+    }
+    for(let j=0;j<8;j++)face([upper(i,j),upper(i+1,j),upper(i+1,j+1),upper(i,j+1)],j===3?0xffe580:yellow,.86+.22*sin(j*PI/8))
+  }
+  ball(4.425,4.946+bob,0,.126,.196,.14,0xdf6320)
+  for(const a of [-1,1]){
+    ball(1.8,5.344+bob,a*.498,.118,.029,.039,wood)
+    ball(1.19,5.68+bob,a*.681,.286,.327,.109,0xffc64c)
+    ball(1.23,5.69+bob,a*.764,.215,.249,.101,ink)
+    ball(1.293,5.791+bob,a*.861,.07,.069,.03,white)
+    ball(1.161,5.64+bob,a*.856,.031,.036,.028,0x72f2ff)
+    ball(.756,5.318+bob,a*.794,.192,.088,.032,0xf59c83)
+    for(let i=0;i<4;i++)beam(.56-i*.16,5.01+bob,.31-i*.11,4.64+bob,a*.447,.12,0xeee3cc)
+  }
+  // Wind goggles, buckle and braided head strap.
+  for(const a of [-1,1]){
+    beam(.09,5.86+bob,.87,6.01+bob,a*.622,.14,wood)
+    ball(.94,6.124+bob,a*.557,.321,.295,.119,0xc46c29)
+    ball(.94,6.124+bob,a*.622,.254,.221,.099,blue)
+    ball(1.023,6.203+bob,a*.711,.093,.051,.026,0xb7f8ff)
+    ring(.94,6.124+bob,a*.675,.26,.043,gold)
+    box(.27,5.783+bob,a*.67,.14,.18,.079,gold)
+  }
+  beam(.9,6.207+bob,.92,6.282+bob,0,.58,wood)
   for(let i=0;i<3;i++)beam(.4,5.85+bob,.21-i*.22,6.51+bob-i*.17,0,.19,cream)
   cone(.55,4.61+bob,0,.79,.31,.79,red)
   for(let i=0;i<10;i++){
@@ -78,13 +120,22 @@ export function makeRide({t,lift},g){
   for(const a of [-1,1]){
     const angle=.13+lift*(.41+.84*sin(t*6.6))
     const feather=(u,i)=>[-.71-u*(.54+i*.061),4.09+bob+u*sin(angle)-i*.105,a*(.64+u*cos(angle))]
-    for(let i=0;i<7;i++){
-      const span=.92+lift*(2.64-.19*i)
-      for(let j=0;j<3;j++){
-        const s0=j*span/3,s1=(j+1)*span/3
+    ball(-.73,3.982+bob,a*.736,1.09,.64,.29,0xe4e3ef)
+    for(let i=0;i<10;i++){
+      const span=.92+lift*(3.04-.208*i)
+      for(let j=0;j<5;j++){
+        const s0=j*span/5,s1=(j+1)*span/5
         face([feather(s0,i),feather(s1,i),feather(s1,i+1.6),feather(s0,i+1.6)],
-          j===2?(i>3?ink:0x5a6081):i%2?0xd4e1f4:0xf9f8ff)
+          j===4?(i>3?ink:0x5a6081):j===3?0x8f97b8:i%2?0xe3e6fa:0xfffdf4)
       }
+    }
+  }
+  for(const a of [-1,1]){
+    for(let j=0;j<3;j++)for(let i=0;i<4-j;i++)
+      ball(-.16-.37*i-.18*j,4.25-.26*j+bob,a*(.92+.06*j),.34,.163,.103,(i+j)%2?0xd3d9ee:white)
+    for(let i=0;i<3;i++){
+      const x=-4.86+(i-1)*.74
+      box(x,1.34,a*.79,.073,.67,.05,0x9e66c7)
     }
   }
   // Hitch, copper-bound carriage and the dean.
@@ -117,77 +168,18 @@ export function makeRide({t,lift},g){
   cone(-4.81,3.97+v,0,.71,1.47,.03,purple,12)
   cone(-4.81,4.02+v,0,.736,.19,.61,gold,12)
   ball(-4.81,5.42+v,0,.137,.137,.137,gold)
+  for(let j=0;j<7;j++){
+    const x=-5.04+.134*j
+    ball(x,3.15+v-.09*cos(j*.94),-.643,.141,.211,.114,cream)
+    if(j%2===0)box(-4.81+.262*cos(j),4.36+v+.09*j,-.47,.084,.09,.082,gold)
+  }
+  for(let i=0;i<5;i++){
+    box(-5.95+i*.54,1.42+v,-.81,.075,.074,.08,gold)
+    box(-5.95+i*.54,1.96+v,-.81,.075,.074,.08,gold)
+  }
   const hand=-3.76+.22*sin(t*5)
   beam(-4.56,2.62+v,hand,3.02+v,-.51,.34,purple)
   ball(hand,3.02+v,-.51,.152,.173,.16,0xffbe86)
   beam(hand,3+v,hand+.28,3.98+v,-.52,.083,wood)
   ball(hand+.28,3.98+v,-.52,.19,.19,.195,blue)
-}
-
-// The transparent pass keeps vehicle geometry independent of the island's
-// zoom and makes it visible even with the software fallback.
-export function initFlight(button,canvas,camera,software){
-  const sprite=document.createElement('canvas')
-  const vehicle=software(sprite,true)
-  const ctx=canvas.getContext('2d')
-  const clamp=x=>Math.max(0,Math.min(x,1))
-  const smooth=x=>clamp(x)**2*(3-2*clamp(x))
-  let start=0,last=0,raf=0
-  function stop(){
-    cancelAnimationFrame(raf)
-    button.setAttribute('aria-pressed','false')
-    document.body.classList.remove('flying')
-    canvas.hidden=true
-    raf=0
-  }
-  function frame(now){
-    const t=(now-start)*.001
-    if(t>8.6){stop();return}
-    raf=requestAnimationFrame(frame)
-    if(now-last<1000/28)return
-    last=now
-    const w=canvas.width,h=canvas.height
-    const lift=smooth((t-2.85)/2.1)
-    const away=smooth((t-4.9)/3.7)
-    const scale=Math.min(w/14,h/12)*(1-.72*away)
-    const x=w*(.4+.067*(t-2.8)+.24*away)-scale*10*(1-smooth(t/2.95))
-    const y=h*(.602-.104*lift-.673*away)+Math.sin(t*4.4)*scale*.077
-    const a=-.1+.36*Math.sin(t*.75)
-    const view=camera(sprite.width,sprite.height,a,.16+.15*Math.sin(t*.64),scale,
-      sprite.width/2,sprite.height/2,[0,3.55,0])
-    vehicle.ride(view,t,lift)
-    ctx.clearRect(0,0,w,h)
-    ctx.fillStyle='rgba(16,10,40,'+(.31*smooth(t/.9)*(1-away))+')'
-    ctx.fillRect(0,0,w,h)
-    ctx.save()
-    ctx.translate(x,y)
-    ctx.rotate(-.07*lift-.66*away)
-    for(let i=0;i<64;i++){
-      const u=(t*1.3+i*.073)%1
-      const px=Math.floor((-4.85-u*5)*scale)
-      const py=Math.floor((1.89+Math.sin(i*1.36+u*2)*u*1.63)*scale)
-      ctx.globalAlpha=lift*(1-u)
-      ctx.fillStyle=i%2?'#ffdc62':'#8cfeff'
-      ctx.fillRect(px,py,3,1)
-      ctx.fillRect(px+1,py-1,1,3)
-    }
-    ctx.globalAlpha=1
-    ctx.drawImage(sprite,-sprite.width/2,-sprite.height/2)
-    ctx.restore()
-  }
-  button.addEventListener('click',()=>{
-    if(raf){stop();return}
-    const k=Math.max(1,Math.round(innerHeight/450))
-    canvas.width=Math.ceil(innerWidth/k)
-    canvas.height=Math.ceil(innerHeight/k)
-    vehicle.resize(2*Math.ceil(Math.min(canvas.width/14,canvas.height/12)*7.5),2*Math.ceil(Math.min(canvas.width/14,canvas.height/12)*6))
-    canvas.hidden=false
-    document.body.classList.add('flying')
-    button.setAttribute('aria-pressed','true')
-    start=performance.now()
-    raf=requestAnimationFrame(frame)
-  })
-  window.addEventListener('hashchange',stop)
-  window.addEventListener('resize',stop)
-  return stop
 }

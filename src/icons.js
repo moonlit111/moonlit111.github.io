@@ -1,5 +1,14 @@
 // Original bitmap glyphs. Each character encodes one square in a 16px icon.
 const art={
+  cycle:['    ggggg','  gg     gg  g',' g         g g','g           gg','g         gggg','g     w','      w      g','gggg         g','gg          g','g g        g','g  gg    gg','     gggg'],
+  cloud:['     ww','    wwww','   wwwwcc','  wwwwwwccw',' wwwwwwwcccc','wwwwwwwwccccc','wwwwwwccccccc','ccccccccccccb',' bbbbbbbbbbb'],
+  rain:['     ww','    wccc','   wccccc','  wccccccbb',' wcccccccbbb','cccccccbbbbbb','bbbbbbbbbbbbb','','   c  c  c','  c  c  c','    c  c  c','   c  c  c'],
+  snow:['     ww','    wwww','   wwwwcc','  wwwwwwccc',' wwwwwwccccc','wwwwwcccccccc','ccccccccccccb','','   w   w  w','  www     w','   w   w','     w   www','  w       w'],
+  mist:['  cccccc','     ccccccc','','wwwwwwwwww','   wwwwwwwwww','',' ccccccccc','    ccccccc'],
+  sunrise:['      g','  g   g   g','   g     g','     ggg','   ggyyygg','  gyywwwyyg','g gywwwwwyg g','  gyyyyyyyg','ggggggggggggg','  bbbbbbbbb','    ccccc'],
+  sunset:['  y       y','   y  y  y','     ggg','   ggyyygg','  gyyyyyyyg','g gyyyyyyyg g','  yoooyoooy','ggggggggggggg','  rrrrrrrrr','    eeeee','      o'],
+  sun:['      g','      y','  g       g','   y ggg y','    gywyyg','   gywwyyyg','gy gyyyyyyg yg','   gyyyyyyg','    gyyyyg','   y ggg y','  g       g','      y','      g'],
+  moon:['     gggg','   ggwgg    w','  gywgg    gwg',' gywwgg     w',' gywwwg','gywwwwg','gywwwwwg','gywwwwwwgg   g',' gywwwwwwwggg',' gyywwwwwwyg','  gyyyyyyyg','    ggggg'],
   feather:[
     '         gggg',
     '       gywwwg',

@@ -7,7 +7,7 @@
   <meta name="description" content="Moonlit111 的个人主页。转动月光魔法学院，探索开源项目、个人介绍和开发手记。">
   <title>Moonlit111 · 月光魔法学院</title>
   <link rel="icon" href="assets/moon.svg">
-  <link rel="preload" href="assets/ark.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/academy.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/sky.webp" as="image">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="src/app.js"></script>
@@ -49,6 +49,25 @@
       <button data-icon="fall" aria-label="秋季">秋</button>
       <button data-icon="winter" aria-label="冬季">冬</button>
     </div>
+    <section id="timepiece" aria-label="学院时间">
+      <button class="frame" id="clock" data-icon="sunset" aria-controls="almanac" aria-expanded="false" title="调整学院时间">
+        <time id="hour">18:40</time><span id="phase">黄昏</span><i aria-hidden="true"></i>
+      </button>
+      <div class="frame" id="almanac" hidden>
+        <div class="clock-row">学院时间<span id="pace"></span><button id="clock-close" data-icon="close" aria-label="收起时间设置"></button></div>
+        <input id="timeline" type="range" min="0" max="1439" step="1" value="1120" aria-label="调整时分">
+        <div class="clock-row presets" role="group" aria-label="选择时刻">
+          <button data-hour="6">清晨</button><button data-hour="12">正午</button><button data-hour="18">黄昏</button><button data-hour="0">深夜</button>
+        </div>
+        <div class="clock-row speeds" role="group" aria-label="时间流速">
+          <button data-rate="0">定格</button><button data-rate="1">1×</button><button data-rate="5">5×</button><button data-rate="20">20×</button><button data-rate="-1">本地时间</button>
+        </div>
+      </div>
+      <button id="weather" class="frame" data-icon="sun" aria-label="切换天气" title="切换天气" aria-controls="forecast" aria-expanded="false"></button>
+      <div id="forecast" class="frame" role="group" aria-label="选择天气" hidden>
+        <button data-icon="sun">晴天</button><button data-icon="cloud">多云</button><button data-icon="rain">下雨</button><button data-icon="mist">薄雾</button><button data-icon="snow">下雪</button><button data-icon="cycle">自动</button>
+      </div>
+    </section>
     <canvas id="flight" hidden></canvas>
     <aside class="view">
       <button id="egg" class="frame" data-icon="feather" title="彩蛋 · 院长出行" aria-label="彩蛋 · 院长出行" aria-pressed="false"></button>

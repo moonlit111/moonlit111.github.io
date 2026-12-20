@@ -1,3 +1,12 @@
+import {resident} from './residents.js'
+
+// Width, depth and wall height. The workbenches stay at their real scale.
+export const dimensions={
+  beads:[9,7,5.75], piano:[12,8,7.5], deskmate:[9,9.5,6.25],
+  aegis:[11.5,7,6], sql:[10,8.5,8], pinball:[12.5,10,6.5],
+  gomoku:[9.5,7.5,5.5], harmony:[13,8,7]
+}
+
 // Cutaway rooms are built entirely from geometry in local units. The open
 // sides face +X and -Z. A project may place props anywhere on the work floor.
 export function makeRoom(id,g){
@@ -86,49 +95,52 @@ export function makeRoom(id,g){
     return h+.13
   }
   // Oak planks on a mitred foundation, with brass pins.
-  box(0,-.52,3.5,9.52,.47,7.56,edge)
-  box(0,-.4,3.5,9.57,.076,7.6,brass)
-  box(0,-.29,3.5,9.65,.23,7.7,trim)
-  for(let i=0;i<16;i++){
-    const d=7/16,z=d*(i+.5)
+  const [width,depth,height]=dimensions[id]
+  const midX=width*.5-4.5,midZ=7-depth*.5,right=width-4.5,front=7-depth
+  box(midX,-.52,midZ,width+.52,.47,depth+.56,edge,6)
+  box(midX,-.4,midZ,width+.57,.076,depth+.6,brass)
+  box(midX,-.29,midZ,width+.65,.23,depth+.7,trim,6)
+  const rows=Math.ceil(depth/.45)
+  for(let i=0;i<rows;i++){
+    const d=depth/rows,z=front+d*(i+.5)
     let u=-4.5
-    while(u<4.499){
-      const l=Math.min(4.5-u,1.7+rand()*2.2)
-      box(u+l/2,-.06,z,l-.016,.077,d-.015,pick([0x985434,0x985338,0xa95d37,0x8e4c35,0xaa6242]))
+    while(u<right-.001){
+      const l=Math.min(right-u,1.7+rand()*2.2)
+      box(u+l/2,-.06,z,l-.016,.077,d-.015,pick([0x985434,0x985338,0xa95d37,0x8e4c35,0xaa6242]),6)
       if(l>.35)for(const e of [-1,1])box(u+l/2+e*(l/2-.12),.018,z,.038,.006,.04,edge)
       u+=l
     }
   }
-  for(const z of [-.135,7.135])box(0,-.08,z,9.57,.16,.27,oak)
-  for(const x of [-4.64,4.64])box(x,-.08,3.5,.27,.16,7.16,oak)
+  for(const z of [front-.135,7.135])box(midX,-.08,z,width+.57,.16,.27,oak,6)
+  for(const x of [-4.64,right+.14])box(x,-.08,midZ,.27,.16,depth+.16,oak,6)
   function panel(w){
-    box(0,0,.12,w,5.75,.26,[0xab6859,0x73456b,0x548984,0x393e68,0x535f68,0x46316c,0xc79962,0xa8744c][index])
+    box(0,0,.12,w,height,.26,[0xab6859,0x73456b,0x548984,0x393e68,0x535f68,0x46316c,0xc79962,0xa8744c][index])
     for(let i=0;i<w*2;i++){
       const x=-w/2+.25+i*.5
       box(x,0,-.06,.475,1.36,.1,trim)
-      for(let j=0;j<5;j++){
+      for(let j=0;j<(height-2.25)/.78;j++){
         const y=1.85+j*.78+(i%2)*.34
         wall(x,y,-.021,.028,.14,0xe3aa71)
         wall(x,y+.054,-.022,.088,.034,0xe3aa71)
       }
     }
-    for(const y of [.08,1.26,5.4,5.72]){
+    for(const y of [.08,1.26,height-.35,height-.03]){
       box(0,y,-.08,w+.1,.18,.19,edge)
       box(0,y+.15,-.18,w+.13,.04,.056,brass)
     }
     for(const i of [-1,1]){
-      box(i*w*.5,0,0,.29,5.98,.33,edge)
-      for(const y of [.15,1.19,5.26,5.78])box(i*w*.5,y,0,.34,.1,.39,brass)
-      beam(i*(w/2-1.08),5.41,i*w/2,4.33,-.184,.21,edge)
+      box(i*w*.5,0,0,.29,height+.23,.33,edge,6)
+      for(const y of [.15,1.19,height-.49,height+.03])box(i*w*.5,y,0,.34,.1,.39,brass)
+      beam(i*(w/2-1.08),height-.34,i*w/2,height-1.42,-.184,.21,edge)
     }
   }
-  local(0,7,0,()=>panel(9))
+  local(midX,7,0,()=>panel(width))
+  local(-4.5,midZ,PI/2,()=>panel(depth))
   local(-4.5,3.5,PI/2,()=>{
-    panel(7)
     // A deep lancet window with crossbars and gathered curtains.
     arch(0,1.5,-.06,3.04,3.93,edge)
-    arch(0,1.65,-.1,2.69,3.58,0x5886e0,2)
-    arch(0,1.67,-.116,2.64,2.62,0x91ceff,2)
+    arch(0,1.65,-.1,2.69,3.58,0x5886e0,28)
+    arch(0,1.67,-.116,2.64,2.62,0x91ceff,28)
     for(const a of [-1,1]){
       box(a*.57,1.62,-.155,.066,2.89,.084,oak)
       for(let i=0;i<4;i++){
@@ -139,7 +151,7 @@ export function makeRoom(id,g){
     }
     box(0,1.68,-.166,.12,3.54,.12,edge)
     for(const y of [2.44,3.37])box(0,y,-.17,2.85,.092,.13,oak)
-    for(let i=0;i<16;i++)wall((rand()-.5)*2.12,1.77+rand()*2.33,-.137,.045,.045,milk,2,2)
+    for(let i=0;i<16;i++)wall((rand()-.5)*2.12,1.77+rand()*2.33,-.137,.045,.045,milk,2,29)
     box(0,1.42,-.24,3.84,.17,.48,oak)
     box(0,5.21,-.19,4.25,.1,.15,gold)
   })
@@ -159,13 +171,49 @@ export function makeRoom(id,g){
   shelf(-3.11,.05,6.47,2.13,5)
   plant(-3.46,4.38,6.44,.68)
   // Suspended hexagonal lantern
-  box(-2.98,4.87,2.28,.055,.92,.055,edge)
+  box(-2.98,4.87,2.28,.055,height-4.83,.055,edge)
   cylinder(-2.98,4.01,2.28,.36,.78,0xffce68,6,2)
   for(const h of [3.96,4.73])cylinder(-2.98,h,2.28,.43,.09,brass,6)
   cone(-2.98,4.81,2.28,.43,.22,.08,edge,6)
   for(let i=0;i<6;i++)box(-2.98+.36*cos(i*PI/3),4.02,2.28+.36*sin(i*PI/3),.045,.76,.045,edge)
   const top=cabinet(-3.64,3.68,1.18,1,2)
   lamp(-3.62,top,3.66)
+
+  // Book shelves, sleeping alcoves and personal belongings in the wider bays.
+  if(width>=11.5){
+    const x=right-1.39
+    if(id==='aegis'||id==='harmony'){
+      shelf(x,.06,6.48,2.1,6)
+      const y=cabinet(x,4.48,1.98,2,2)
+      plant(x,y,4.48,1.04)
+    }else{
+      box(x,.15,4.16,2.26,.46,4.8,trim,6)
+      box(x,.61,4.16,2.23,.31,4.64,paper)
+      box(x,.89,3.69,2.24,.19,3.74,accent)
+      box(x,.945,5.94,1.69,.25,.71,milk)
+      for(let j=0;j<3;j++)box(x,1.081,2.12+.17*j,2.25,.018,.066,brass)
+      for(const a of [-1,1]){
+        box(x+a*1.1,.02,6.41,.19,1.68,.22,trim)
+        cylinder(x+a*1.1,1.69,6.41,.14,.12,gold)
+      }
+      scroll(x,2.37,6.67,1.44,2.34)
+    }
+    plant(x,.03,.45,1.06)
+  }
+  if(depth>8){
+    const y=cabinet(-2.87,front+.93,2.44,2,2)
+    sheets(-3.23,y,front+.86,3)
+    cylinder(-2.11,y,front+.88,.18,.43,milk)
+    cylinder(-2.11,y+.43,front+.88,.15,.015,oak)
+  }
+  if(height>7){
+    shelf(.18,5.41,6.58,6.3,1)
+    for(let i=0;i<12;i++){
+      const x=-2.69+i*.51
+      cylinder(x,6.39,6.61,.14,.3,books[i%7])
+      cylinder(x,6.68,6.61,.074,.17,gold)
+    }
+  }
 
   function monitor(x,y,z,w,h,kind){
     box(x,y,z,w*.45,.09,.55,dark)
@@ -206,6 +254,14 @@ export function makeRoom(id,g){
   }
 
 
+  const places={
+    beads:[-.38,.65,Math.PI,1],piano:[.68,2.54,Math.PI-.07,1],
+    deskmate:[.42,1.72,Math.PI,1],sql:[.42,1.72,Math.PI,1],
+    aegis:[.42,1.72,Math.PI,1],pinball:[.01,.22,Math.PI-.22,0],
+    gomoku:[.21,.75,Math.PI-.06,.4],harmony:[-1.42,4.73,-.36,0]
+  }
+  resident(g,...places[id],accent,index)
+  if(id==='gomoku')resident(g,.535,6.17,-.06,.4,0x346170,8)
   if(id==='piano'){
     // Upright piano with 52 natural keys, ebony keys in groups of two and three, pedals and sheet music.
     local(.7,4.76,-.07,()=>{
@@ -338,13 +394,15 @@ export function makeRoom(id,g){
     table(.04,3.01,6.06,1.89,1.63)
     for(let i=-3;i<=3;i++)box(i*.8,.18,2.26,.78,1.26,.18,i%2?maple:trim)
     box(0,1.38,2.18,5.99,.16,.16,gold)
-    for(let i=0;i<3;i++){
-      const x=-2.32+i*.94
+    for(let i=0;i<2;i++){
+      const x=-2.46+i*.94
       box(x,1.7,3.12,.75,.91,.62,pick([0xe98538,0xdd4d52,0x32b5b1]))
       for(let a of [-1,1])box(x+a*.17,2.56,3.12,.057,.37,.056,oak)
       box(x,2.91,3.12,.39,.06,.06,oak)
       wall(x,1.95,2.8,.4,.32,paper)
     }
+    box(-.27,1.69,3,.82,.095,.91,paper)
+    for(let j=0;j<4;j++)box(-.27,1.789,2.77+j*.135,.58,.017,.021,oak)
     box(1.54,1.7,3,1.62,.31,1.3,0x363760)
     monitor(1.54,1.85,3.41,1.63,1.43,'mall')
     for(let i=0;i<4;i++)sheets(-1.45+i*.89,.091,1.13,2+i%2)

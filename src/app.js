@@ -1,5 +1,8 @@
+import {dimensions} from './rooms.js'
+import {forecast} from './weather.js'
+import {academyClock} from './clock.js'
 import {software} from './software.js'
-import {initFlight} from './pelican.js'
+import {launch} from './flight.js'
 import {renderer,camera} from './render.js'
 import {effects,music} from './effects.js'
 import {paintIcons,glyph} from './icons.js'
@@ -36,7 +39,10 @@ function updateMotion(){
   document.body.classList.toggle('paused',paused)
 }
 updateMotion()
-$('motion').onclick=()=>{paused=!paused;updateMotion();dirty=true}
+let dirty=true
+const weather=forecast(()=>{dirty=true})
+const clock=academyClock(()=>{dirty=true},()=>{paused=false;updateMotion()})
+$('motion').onclick=()=>{paused=!paused;updateMotion();clock.reset();dirty=true}
 $('labels').onclick=()=>{
   if(room){
     const hidden=$('room-info').classList.toggle('concealed')
@@ -63,10 +69,34 @@ if(!gpu){
   canvas.replaceWith(fallback)
   cpu=software(fallback)
 }
-const stopFlight=initFlight($('egg'),$('flight'),camera,software)
+let showStart=null,lastCpu=0
+function stopFlight(){
+  if(showStart===null)return
+  showStart=null
+  $('egg').setAttribute('aria-pressed','false')
+  $('flight').hidden=true
+  document.body.classList.remove('flying')
+  if(room)(gpu||cpu).load(season,sky,room)
+  dirty=true
+}
+$('egg').onclick=()=>{
+  if(!ready)return
+  if(showStart!==null){stopFlight();return}
+  dissolve?.remove();dissolve=null
+  if(room)(gpu||cpu).load(season,sky)
+  const layer=$('flight')
+  layer.width=overlay.width;layer.height=overlay.height
+  layer.hidden=false
+  $('egg').setAttribute('aria-pressed',true)
+  document.body.classList.add('flying')
+  showStart=performance.now()
+  dirty=true
+}
+window.addEventListener('hashchange',stopFlight)
+window.addEventListener('resize',stopFlight)
 const fx=effects(overlay)
 const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,10.4,27]})
-let state=defaults(),time=1,last=0,dirty=true,w,h,base,view,ready=false
+let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
 let street=false,flight=null,homes,hover=0,streetLight=0
@@ -85,11 +115,15 @@ function pick(e){
 }
 function roomView(){
   const portrait=w/h<1.08
-  const unit=portrait?Math.min(w/55,h/79):Math.min(w*.64/52,h/54)
-  return {yaw:-.61,tilt:.56,zoom:unit/base,focus:[0,10.6,27]}
+  const [width,depth,height]=dimensions[room]
+  const span=(width*.82+depth*.58)*4+8
+  const rise=(width*.58+depth*.82)*2.12+height*3.4+9
+  const unit=portrait?Math.min(w/span,h/(rise*1.49)):Math.min(w*.64/span,h/rise)
+  return {yaw:-.61,tilt:.56,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
 }
 function changeScene(active,nextRoom){
   dissolve?.remove();dissolve=null
+  stopFlight()
   if(room!==nextRoom){
     highlight(0)
     if(!room)streetViewBeforeRoom=street&&!flight?structuredClone(state):streetView(w,h,base)
@@ -303,8 +337,9 @@ world.addEventListener('wheel',e=>{
   zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-300,300)*.0015),e.clientX/world.clientWidth,e.clientY/world.clientHeight)
 },{passive:false})
 window.addEventListener('keydown',e=>{
-  if($('panel').open||e.altKey||e.metaKey||e.ctrlKey)return
+  if($('panel').open||e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.key==='Escape' && document.body.classList.contains('flying')){stopFlight();return}
+  if(showStart!==null)return
   if(e.key==='Escape' && street){$('leave').click();return}
   if(flight)return
   if(e.key.startsWith('Arrow') && !e.repeat && !e.shiftKey)pivot()
@@ -366,9 +401,12 @@ function tick(now){
     if(t>=1)arrival=0
     dirty=true
   }
-  if(!ready||(!dirty && (document.body.classList.contains("flying") || paused || $('panel').open || dt<1/31)))return
+  if(showStart!==null && now-showStart>9100)stopFlight()
+  if(!ready||(!dirty && ((paused && showStart===null) || $('panel').open || dt<1/31)))return
   last=now
   if(!paused)time+=dt
+  const light=clock.tick(now,paused)
+  const climate=weather(now,light.hour,season,paused)
   if(dirty){
     const shift=room&&!$('room-info').classList.contains('concealed')
     const portrait=w/h<1.08
@@ -376,20 +414,32 @@ function tick(now){
     const cy=shift?(portrait?h*.398:h*.52):h*.5+base*1.4
     view=camera(w,h,state.yaw-.22*approach,state.tilt,base*state.zoom*(1+.23*approach),cx,cy,state.focus)
     placeLabels()
-    cpu?.draw(view)
-    dirty=false
   }
-  gpu?.draw(view,time,streetLight,hover)
+  if(showStart!==null){
+    const normal=room?camera(w,h,-.236,.54,base,w*.5,h*.5,defaults().focus):view
+    const show=launch((now-showStart)/1000,normal,(gpu||cpu).lid,$('flight'))
+    cpu?.draw(show.view,light,climate,show)
+    gpu?.draw(show.view,time,0,0,light,climate,show)
+    overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
+    dirty=false
+    return
+  }
+  if(cpu && (dirty || now-lastCpu>850)){
+    cpu.draw(view,light,climate)
+    lastCpu=now
+  }
+  dirty=false
+  gpu?.draw(view,time,streetLight,hover,light,climate)
   const sx=overlay.width/w,sy=overlay.height/h
   const effectsView={...view,w:overlay.width,h:overlay.height,unit:view.unit*sy,project(...p){
     const [x,y]=view.project(...p)
     return [x*sx,y*sy]
   }}
   if(room)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
-  else fx.draw(effectsView,time,paused?0:dt,season)
+  else fx.draw(effectsView,time,paused?0:dt,season,light,climate)
   if(flight)passage(overlay,effectsView,flight.progress)
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false})
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFlight();ready=false})
 canvas.addEventListener('webglcontextrestored',()=>{
   gpu=renderer(canvas);resize();seasonTo(season,false);ready=true
 })

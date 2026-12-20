@@ -6,11 +6,12 @@ import {makeRoom} from './rooms.js'
 export function city(season,room=null,ride=null) {
   let cursor=0,building=0
   const homes=[]
+  let lid
   let seed = 113
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
   const {sin,cos,PI}=Math, tau=2*PI
-  const vertices=new Float32Array(ride?240000:3500000), smoke=[]
+  const vertices=new Float32Array(ride?640000:3500000), smoke=[]
   const ink=0x18152d, wood=0x462641, stone=0x99809a, rim=0xa87369, gold=0xffbb58
   const slate=0x343376, roof=0x5355b3, snow=season===3
   const leafColors=[[0xf08db0,0xffbbcd,0xad4f90],[0x3e986e,0x82c956,0x1b5b65],
@@ -113,7 +114,7 @@ export function city(season,room=null,ride=null) {
       }
     }
   }
-  function tower(x,z,y,r,h,sp,flag=false){
+  function tower(x,z,y,r,h,sp,flag=false,opening=false){
     local(x,z,0,()=>{
       const n=r<1.6?8:12
       cone(0,y,0,r,h,r,stone,n,1)
@@ -144,7 +145,26 @@ export function city(season,room=null,ride=null) {
           })
         }
       }
+      if(opening){
+        // A recessed, luminous hatch with a raised lip and a brass hinge.
+        const top=y+h
+        cone(0,top-.86,0,r,1.03,r*1.16,ink,20)
+        cone(0,top-.36,0,r*.97,.001,0,0x895af5,28,2)
+        for(let j=0;j<24;j++)local(0,0,j*PI/12,()=>{
+          box(0,top+.15,-r*1.125,1.31,.17,.47,gold)
+          box(0,top+.12,-r*.96,1.09,.065,.26,0x96faff,2)
+        })
+        for(const u of [-.77,.77])box(-r*1.15,top-.29,u,.74,.93,1.02,gold)
+        lid={start:cursor,pivot:world(-r*1.15,top+.16,0),mouth:world(0,top+.16,0)}
+        cone(0,top+.155,0,r*1.19,.01,0,wood,24)
+        for(let j=0;j<12;j++)local(0,0,j*PI/6,()=>{
+          box(0,top+.02,-2.35,.17,.13,4.56,0xc77f4e)
+          box(0,top-.02,-3.85,.37,.15,.37,gold,2)
+        })
+        cone(0,top-.15,0,.71,.3,.77,gold,12)
+      }
       spike(0,y+h,0,r*1.23,sp,flag)
+      if(opening)lid.end=cursor
     })
   }
   // Golden rose window with radial tracery and a twelve-point bezel.
@@ -279,7 +299,21 @@ export function city(season,room=null,ride=null) {
       box(r*.63,h,2,.75,w*.64,1,wood,1)
       for(let j=1;j<=3;j++)box(r*.63,h+w*.64-j*.33,2,.83,.09,1.08,rim)
       box(r*.63,h+w*.64,2,1,.31,1.2,ink)
-      smoke.push(world(r*.63,h+w*.64,2))
+      for(const a of [-1,1]){
+        box(r*.63+a*.416,h+w*.64+.28,2,.16,.14,1.17,rim,1)
+        box(r*.63,h+w*.64+.28,2+a*.51,.69,.14,.15,rim,1)
+        // Drainpipes with brass clips and projecting eave brackets.
+        const px=a*(r+.32)
+        cone(px,.22,d-.2,.087,h-.21,.087,0x725067,8)
+        for(let i=0;i<4;i++)cone(px,.44+i*1.54,d-.2,.115,.11,.115,0xcc834c,8)
+        for(let i=0;i<7;i++)box(a*(r+.21),h-.57,.15+i*.936,.64,.22,.18,wood,6)
+        for(let i=0;i<6;i++){
+          let dx=a*(r-.32)
+          box(dx,4.52+i*.204,-.595,.46,.13,.084,style%2?0xab553b:0x4f4858,6)
+        }
+      }
+      for(let j=0;j<12;j++)box(0,b+.44,-.66+j*.68,.34,.11,.61,snow?0xe2e8ff:0x8d5469,3)
+      smoke.push(world(r*.63,h+w*.64+.32,2))
     })
   }
   function lamp(x,z,y=0){
@@ -329,7 +363,7 @@ export function city(season,room=null,ride=null) {
   scale=.71;dy=2.8
   local(0,37/scale-69,0,()=>{
   for(const a of [[-18,88,0,2.1,23,14,true],[-12,81,1,3.7,23,11],
-    [-7,92,0,2.8,26,13],[1,92,1,4.1,32,14,true],[7,87,0,2.2,24,12],[13,86,0,3.6,20,11,true],
+    [-7,92,0,2.8,26,13],[1,92,1,4.1,32,14,true,true],[7,87,0,2.2,24,12],[13,86,0,3.6,20,11,true],
     [20,89,1,3.3,25,12]]) tower(...a)
   box(0,0,77,34,14,9,stone,1)
   box(0,1,74,12,19,9,0x67507a,1)
@@ -592,9 +626,6 @@ export function city(season,room=null,ride=null) {
   armillary(0,4.2,13,1.66)
   armillary(42,6,2,2.4)
   armillary(-38,4,-1,2.4)
-  for(const [x,y,z] of smoke){
-    for(let i=0;i<6;i++)box(x,y,z,.42,.49,.42,0xba9ac9,20+i)
-  }
   // Buoyant paper lanterns drift in the air lanes beside the towers.
   for(let i=0;i<13;i++){
     const t=i*tau/13
@@ -643,5 +674,6 @@ export function city(season,room=null,ride=null) {
     }
   }
   if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
-  return {mesh:vertices.subarray(0,cursor),homes}
+  lid.rest=vertices.slice(lid.start,lid.end)
+  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid}
 }

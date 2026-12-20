@@ -1,3 +1,4 @@
+import {precipitation} from './weather.js'
 import {createFrame, clearFrame, createFx, composite, cast, burst, portal} from '../assets/spells.js'
 
 const palettes=[
@@ -34,7 +35,7 @@ export function effects(canvas){
     spells.push({x,y,change,...spell(change?cast:burst,{palette:palettes[season]})})
     if(spells.length>1)spells.shift()
   }
-  function draw(view,time,dt,season){
+  function draw(view,time,dt,season,{day,lamps},weather){
     const {w,h,unit,project,right,up}=view
     ctx.clearRect(0,0,w,h)
     ctx.imageSmoothingEnabled=false
@@ -54,10 +55,14 @@ export function effects(canvas){
       gate.paint(ctx,dt,x,y,unit*.099*up[1])
       ctx.globalAlpha=1
     }
+    lamps*=1-weather[0]
     for(let i=0;i<flakes.length;i++){
       const [a,b,c]=flakes[i],k=(.46+c)
-      if(i<65 && b<.6 && sin(time*k*2+a*40)>.87)star(a*w,b*h*.43,'#fff4cd')
-      if(i%2===0 && season!==3)continue
+      if(lamps>.1 && b<.6 && sin(time*k*2+a*40)>.87){
+        ctx.globalAlpha=lamps
+        star(a*w,b*h*.43,'#fff4cd')
+      }
+      if((i%2===0 && season!==3)||weather[1]+weather[3]>.3)continue
       const x=(a*w+sin(b*45+time*k)*6+time*(season===1?2:6)*k+w)%w
       const y=(b*h+time*[7,-4,9,12][season]*k+sin(time*2+a*14)*3+h*200)%h
       ctx.globalAlpha=.29+.32*(1+sin(a*23+time*2))*.5
@@ -74,15 +79,17 @@ export function effects(canvas){
     ctx.globalAlpha=1
     for(let j=0;j<1;j++){
       const phase=(time*.063+j*.33)%1
-      if(phase>.27)continue
+      if(phase>.27 || day>.2)continue
       const x=(.24+j*.36-phase)*w,y=(.01+phase*.47)*h
       for(let i=0;i<26;i++){
-        ctx.globalAlpha=(1-i/26)*Math.min(1,(.27-phase)*18)
+        ctx.globalAlpha=lamps*(1-i/26)*Math.min(1,(.27-phase)*18)
         px(x+i,y-i*h/w*.47,'#ffe9a8')
       }
+      ctx.globalAlpha=lamps
       star(x,y,'#ffe6a0')
     }
     ctx.globalAlpha=1
+    precipitation(ctx,w,h,time,weather)
     for(let i=spells.length-1;i>=0;i--){
       const s=spells[i]
       if(s.change){
