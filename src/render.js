@@ -444,6 +444,14 @@ export function camera(w,h,a,e,unit,cx,cy,target){
   }
   return {w,h,right,up,depth,target,unit,cx,cy,project}
 }
+// Orthographic zoom keeps the same point under the cursor at any depth.
+// Pass both actual scales because several wheel events can precede a draw.
+export function zoomFocus(view,focus,x,y,before,after){
+  const dx=x*view.w-view.cx,dy=view.cy-y*view.h
+  const shift=1/before-1/after
+  return focus.map((p,i)=>p+shift*(dx*view.right[i]+dy*view.up[i]))
+}
+
 export function renderer(canvas){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
   if(!gl)return null

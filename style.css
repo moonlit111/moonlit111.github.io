@@ -145,6 +145,9 @@ h2 canvas{width:38px;height:38px}
 .inside .street-hint,.inside #houses,#room-info[hidden],#room-info.concealed{display:none}
 #room-info{position:absolute;top:50%;right:6%;transform:translateY(-50%);width:29%;max-height:58%;overflow:auto;user-select:text;padding:22px 4px;color:#eddfef;font:18px/1.82 var(--pixel);border-top:2px solid #af825a;border-bottom:2px solid #af825a}
 #room-info h3{margin:0 0 8px;font-size:clamp(23px,2.4vw,36px);line-height:1.3;color:#ffdd93}
+#activity{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:9px 0;color:#ffdd93;font-size:min(1em,17px);line-height:1.4}
+#activity button{border:1px solid #c99565;padding:4px 10px;color:#fff0bc;background:#452c4b}
+#activity button:hover{background:#704361;color:white}
 #room-info p{margin:14px 0}
 #room-info small{color:#d7c6e8}
 #room-info .actions{display:flex;flex-wrap:wrap;gap:12px}

@@ -1,10 +1,12 @@
+import {tournament,match} from './gomoku.js'
+import {mosaic,placement} from './beads.js'
 import {pickBase} from './actors.js'
 import {dimensions} from './rooms.js'
 import {forecast} from './weather.js'
 import {academyClock} from './clock.js'
 import {software} from './software.js'
 import {launch} from './flight.js'
-import {renderer,camera} from './render.js'
+import {renderer,camera,zoomFocus} from './render.js'
 import {effects} from './effects.js'
 import {soundscape} from './sound.js'
 import {paintIcons,glyph} from './icons.js'
@@ -163,6 +165,38 @@ function roomView(){
   const tilt=room==='gomoku'?.726:room==='beads'?.745:room==='pinball'?.61:.56
   return {yaw:-.61,tilt,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
 }
+const boards={gomoku:tournament,beads:mosaic}
+const nextBoard={gomoku:0,beads:0}
+let boardOffset=0
+function chooseBoard(enter=false){
+  if(!boards[room])return
+  const {start,item,next}=boards[room](nextBoard[room])
+  // Show an active table on entry. A manual change starts from scratch
+  // unless motion is paused, when we preview the new board instead.
+  const preview=enter || paused ? (room==='gomoku'?.47:.73) : 0
+  boardOffset=start+Math.max(.001,item.finish*preview)-time
+  nextBoard[room]=next
+  dirty=true
+}
+function describeBoard(local){
+  const {item,elapsed,next}=boards[room](local)
+  nextBoard[room]=next
+  const status=document.querySelector('#activity span')
+  if(!status)return
+  let label
+  if(room==='beads'){
+    const placed=item.teams.reduce((n,team)=>{
+      const {index,u}=placement(elapsed,team)
+      return n+index+Number(u>=.687)
+    },0)
+    label=item.pattern.name+' · '+placed+' / '+item.pattern.dots.length
+  }else{
+    const {i,e,u,end,moves}=match(local)
+    const turn=end>=0?(moves.length%2?'黑方胜':'白方胜'):(e<0?'黑':'白')+(u===0?'方思考':'方落子')
+    label=turn+' · 第 '+Math.min(i+1,moves.length)+' 手'
+  }
+  if(status.textContent!==label)status.textContent=label
+}
 function changeScene(active,nextRoom){
   dissolve?.remove();dissolve=null
   stopFlight()
@@ -173,6 +207,7 @@ function changeScene(active,nextRoom){
     flight=null
     document.body.classList.remove('travel')
     room=nextRoom
+    chooseBoard(true)
     document.body.classList.toggle('inside',!!room)
     $('leave').textContent=room?'‹ 回到项目街':'‹ 返回学院'
     $('houses').hidden=!!room
@@ -306,8 +341,8 @@ function reset(){
   state=room?roomView():street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
-// The focus projects to the center of the scene, which can be offset to
-// make room for a project's description. Only a deliberate pan moves it.
+// Buttons and keyboard use the scene centre. The wheel also pans in the
+// current view plane, without ever snapping the orbit to a surface depth.
 function zoom(factor,from=state.zoom){
   if(flight)return
   dissolve?.remove();dissolve=null
@@ -324,7 +359,9 @@ function move(x,y,pan,from=state.focus){
     state.focus=from.map((p,i)=>{
       const center=i===2?27:0
       const delta=(-x*w*view.right[i]+y*h*view.up[i])/unit
-      return clamp(p+delta,center-limits[i],center+limits[i])
+      // A zoom near a corner may put the focus beyond drag limits.
+      // Allow a pan back into range without snapping on the first drag.
+      return clamp(p+delta,Math.min(p,center-limits[i]),Math.max(p,center+limits[i]))
     })
   }else{
     state.yaw-=x*4.2
@@ -397,10 +434,18 @@ world.onpointerup=e=>{
   releasePointer(e)
 }
 world.onlostpointercapture=world.onpointercancel=releasePointer
-world.addEventListener('wheel',e=>{
+function wheelZoom(e){
   e.preventDefault()
-  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-300,300)*.0015))
-},{passive:false})
+  if(!ready || !view || flight || showStart!==null)return
+  const bounds=$('scene').getBoundingClientRect()
+  const x=(e.clientX-bounds.left)/bounds.width
+  const y=(e.clientY-bounds.top)/bounds.height
+  const before=state.zoom
+  const lines=e.deltaMode===1?16:e.deltaMode===2?bounds.height:1
+  zoom(Math.exp(-clamp(e.deltaY*lines,-300,300)*.0015))
+  if(state.zoom!==before)state.focus=zoomFocus(view,state.focus,x,y,before*base,state.zoom*base)
+}
+for(const layer of [world,$('sites'),$('houses')])layer.addEventListener('wheel',wheelZoom,{passive:false})
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.key==='Escape' && document.body.classList.contains('flying')){stopFlight();return}
@@ -490,9 +535,8 @@ function tick(now){
     dirty=false
     return
   }
-  // A direct link still shows an in-progress game or pattern when the
-  // visitor prefers reduced motion. All passes use the same local time.
-  const local=time+(room==='gomoku'?26.28:room==='beads'?60.17:0)
+  const local=boards[room]?Math.max(0,time+boardOffset):time
+  if(boards[room])describeBoard(local)
   const scoreTime=sound.frame(room,local,null,streetLight,light,climate,view,paused || $('panel').open)
   if(room==='piano')light.recital=scoreTime
   const sceneTime=local
@@ -524,5 +568,5 @@ if(!gpu){
 resize()
 seasonTo(season,false)
 ready=true
-initPages(changeScene)
+initPages(changeScene,()=>chooseBoard())
 requestAnimationFrame(tick)

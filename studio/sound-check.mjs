@@ -4,9 +4,10 @@ import {readMidi} from '../src/midi.js'
 import {keyboard,keyPose,score,setPiece,demo} from '../src/keyboard.js'
 import {cues} from '../src/cues.js'
 import {samples} from '../src/samples.js'
-import {mosaicTime} from '../src/beads.js'
-import {pinGames} from '../src/pinball.js'
-import {games} from '../src/gomoku.js'
+import {desks,orders} from '../src/workshops.js'
+import {mosaic} from '../src/beads.js'
+import {pinGames,volleys} from '../src/pinball.js'
+import {tournament} from '../src/gomoku.js'
 
 const entry=readFileSync(new URL('../index.html',import.meta.url),'utf8')
 const modules=entry.match(/const modules='([^']+)'/)[1].split(' ').map(m=>m+'.js')
@@ -52,22 +53,39 @@ assert(demo.notes.every(n=>n.up>n.start && n.end>=n.up))
 
 function count(scene,end,step){
   const sounds={}
-  for(let t=0;t<end;t+=step)cues(scene,t,t+step,name=>{
+  for(let t=0;t<end;t+=step)cues(scene,t,Math.min(end,t+step),name=>{
     assert(Object.hasOwn(samples.actions,name))
     sounds[name]=(sounds[name]||0)+1
   },()=>{})
   return sounds
 }
-for(const step of [.016,.09]){
-  const chess=games()
-  assert.equal(count('gomoku',chess.reduce((t,g)=>t+g.duration,0),step).stone,
-    chess.reduce((n,g)=>n+g.moves.length,0))
-  assert.equal(count('beads',mosaicTime,step).bead,114)
-  const {contacts,duration}=pinGames()
-  assert.equal(count('pinball',duration,step).clang,
-    contacts.filter(c=>c.type==='rail'||c.type==='bumper').length)
+function rounds(at,n){
+  let end=0
+  const events=[]
+  for(let i=0;i<n;i++){
+    const {item,next}=at(end)
+    events.push(...item.events)
+    end=next
+  }
+  return {end,total:(...types)=>events.filter(e=>types.includes(e.type)).length}
+}
+for(const step of [.016,.09,.31]){
+  const chess=rounds(tournament,8),art=rounds(mosaic,6)
+  assert.equal(count('gomoku',chess.end,step).stone,chess.total('stone'))
+  assert.equal(count('beads',art.end,step).bead,art.total('bead'))
+  const balls=rounds(pinGames,3),arcade=rounds(volleys,31)
+  assert.equal(count('pinball',balls.end,step).clang,balls.total('rail','bumper'))
+  const fire=count('pinball',arcade.end,step)
+  assert.equal(fire.laser,31)
+  assert.equal(fire.burst??0,arcade.total('burst'))
   assert.equal(count('flight',9.1,step).bike,2)
-  assert.equal(count('harmony',7.25,step).stamp,1)
-  for(const id of ['deskmate','aegis','sql'])assert.equal(count(id,23/4.68,step).click,2)
+  const shop=rounds(orders,9)
+  assert.equal(count('harmony',shop.end,step).stamp,9)
+  assert.equal(count('harmony',shop.end,step).write,shop.total('write'))
+  for(const [id,plan] of Object.entries(desks)){
+    const work=rounds(plan,10),desk=count(id,work.end,step)
+    assert.equal(desk.click,work.total('click'))
+    assert.equal(desk.key+desk.type,work.total('key'))
+  }
 }
 console.log('Passed: sound banks, MIDI timing, sustain, keyboard, room and flight cues.')

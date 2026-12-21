@@ -13,7 +13,7 @@ for(let i=0;i<size*size;i++){
 
 export function playGame(seed){
   const board=new Int8Array(size*size),scores=new Float64Array(board.length)
-  const moves=[]
+  const moves=[],decisions=[]
   const attack=[0,2,18,210,100000],defend=[0,1,14,147,10000]
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
   for(let turn=0;turn<board.length;turn++){
@@ -25,7 +25,7 @@ export function playGame(seed){
         if(board[i]===side)ours++
         if(board[i]===-side)theirs++
       }
-      if(theirs===5)return {moves,win:line.map(point)}
+      if(theirs===5)return {moves,decisions,win:line.map(point)}
       if(ours && theirs)continue
       const value=attack[ours]+defend[theirs]
       if(value)for(const i of line)if(!board[i])scores[i]+=value
@@ -38,8 +38,10 @@ export function playGame(seed){
     }
     // In a completely blocked position all remaining lines can score zero.
     if(board[choice])choice=board.indexOf(0)
+    const value=scores[choice]
+    decisions.push(value>=100000?'win':value>=10000?'block':value>=210?'build':'open')
     board[choice]=side
     moves.push(point(choice))
   }
-  return {moves,win:lines.find(l=>l.every(i=>board[i]===1))?.map(point)??[]}
+  return {moves,decisions,win:lines.find(l=>l.every(i=>board[i]===1))?.map(point)??[]}
 }

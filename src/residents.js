@@ -1,3 +1,4 @@
+import {sequence} from './activity.js'
 import {actorBase,place} from './actors.js'
 
 const {sin,cos,hypot}=Math
@@ -150,14 +151,17 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role){
 
   // Hands are specified from left to right in the work surface's X axis.
   const c=cos(yaw),s=sin(yaw)
+  const blinks=sequence(60+role,roll=>({duration:2.16+roll()*3.64,double:roll()<.19}))
   return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0}={})=>{
-    const t=time+role*1.61,up=hip+rise+.014*sin(t*2.7)
+    const t=time+role*1.61,up=hip+rise+.014*sin(t*2.55+.48*sin(t*.77))
     put(base,frame,x,0,z,yaw)
     if(shoe)put(shoe,base,0,0,-.296,0,pedal)
     put(body,base,sway,up,-shift,0,-lean)
     put(head,body,0,.785,0,look+.047*sin(t*1.13),lean+nod+.027*cos(t*2),tilt+.034*sin(t*1.7))
     put(eyes,head,0,.323,0)
-    stretch(eyes,1,1-.94*smooth((.105-Math.abs(t%3.81-1.6))/.076))
+    const {item,elapsed}=blinks(time)
+    const d=Math.min(Math.abs(elapsed-.31),item.double?Math.abs(elapsed-.59):1)
+    stretch(eyes,1,1-.94*smooth((.105-d)/.076))
     arms.forEach((reach,i)=>{
       const [u,v,w]=hands[c<0?1-i:i],dx=u-x,dz=w-z
       const start=[sway+sides[i]*.404,up+.55*cos(lean)-.065*sin(lean),-shift-.55*sin(lean)-.065*cos(lean)]

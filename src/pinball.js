@@ -1,3 +1,4 @@
+import {bag,sequence} from './activity.js'
 import {arc,clamp,mix,resident,smooth} from './residents.js'
 
 const {sin,cos,hypot,PI}=Math
@@ -68,21 +69,41 @@ export function simulateBall(speed,contact){
 }
 
 
-let replay
-export function pinGames(){
-  if(replay)return replay
-  const contacts=[]
-  let duration=0
-  const games=[5.52,6.26,6.72].map(speed=>{
-    const log=(time,type,x,i=0)=>contacts.push({time:time+duration,type,x,i})
-    log(0,'launch',1.386)
-    const game=simulateBall(speed,log)
-    log(game.length/rate,'drain',game.at(-1).x)
-    duration+=game.length/rate+1
-    return game
-  })
-  return replay={games,duration,contacts}
+const speedAt=bag([5.52,6.26,6.72,5.4,5.5,5.6,5.7,5.82,5.88,6.04,6.22,6.38,6.56,6.64,6.8,6.96,7.04],48)
+// Long visits may skip many rounds before someone enters the arcade.
+// The same launch speed always produces the same physical contacts.
+const trajectories=new Map()
+function trajectory(speed){
+  if(!trajectories.has(speed)){
+    const hits=[]
+    const frames=simulateBall(speed,(time,type,x,i)=>hits.push({time,type,x,i}))
+    trajectories.set(speed,{frames,hits})
+  }
+  return trajectories.get(speed)
 }
+export const pinGames=sequence(50,(roll,round)=>{
+  const events=[]
+  let duration=0
+  const games=Array.from({length:3},(_,i)=>{
+    const speed=speedAt(round*3+i),pause=.97+.59*roll()
+    const log=(time,type,x,i=0)=>events.push({time:time+duration,type,x,i})
+    log(0,'launch',1.386)
+    const {frames,hits}=trajectory(speed)
+    for(const hit of hits)log(hit.time,hit.type,hit.x,hit.i)
+    log(frames.length/rate,'drain',frames.at(-1).x)
+    duration+=frames.length/rate+pause
+    return {frames,speed,pause}
+  })
+  return {games,duration,events}
+})
+
+const pilot=t=>.535*sin(2*t)+.15*sin(3.7*t)
+export const volleys=sequence(52,roll=>{
+  const delay=.25+roll()*.23,hit=roll()<.76
+  const events=[{time:delay,type:'laser'}]
+  if(hit)events.push({time:delay+.46,type:'burst'})
+  return {delay,hit,events,duration:delay+.73+roll()*.4}
+})
 
 const navy=0x211c42,gold=0xffac37,cyan=0x47eaf9,rose=0xff4160,cream=0xffefbf
 
@@ -182,16 +203,16 @@ export function pinball(g,rig,table,cylinder){
     cone(0,-ballRadius*cos(a),0,ballRadius*sin(a),ballRadius*(cos(a)-cos(b)),ballRadius*sin(b),
       [navy,0x4573b1,0x77c8ea,0xe2fcff,0xffffff,cream][i],12,ball)
   }
-  const {games,duration}=pinGames()
   rig.animate(t=>{
-    let time=t%duration,round=0,points=0
-    while(time>=games[round].length/rate+1){
-      time-=games[round].length/rate+1
-      points+=games[round++].at(-1).score
+    const {elapsed,item:{games}}=pinGames(t)
+    let time=elapsed,round=0,points=0
+    while(round<2 && time>=games[round].frames.length/rate+games[round].pause){
+      time-=games[round].frames.length/rate+games[round].pause
+      points+=games[round++].frames.at(-1).score
     }
-    const game=games[round],n=Math.min(time*rate,game.length-1)
+    const {frames:game,pause}=games[round],n=Math.min(time*rate,game.length-1)
     const a=game[Math.floor(n)],b=game[Math.ceil(n)]
-    const reset=time-game.length/rate
+    const reset=(time-game.length/rate)/pause
     const next=reset>.25
     const pull=smooth((reset-.35)/.54)+1-smooth(time/.072)
     const x=next?1.386:mix(a.x,b.x,n%1)
@@ -213,9 +234,12 @@ export function pinball(g,rig,table,cylinder){
     const pullHand=smooth((reset-.06)/.32)+1-smooth(time/.283)
     const flip=Math.max(...a.paddles)
     hands[1]=arc(hands[1],[1.386,2.152-rise,-2.416-.257*pull],pullHand,.121)
-    player(t,hands,{lean:.17+.13*flip+.14*pullHand,look:-.315*x-.229*pullHand,
-      nod:-.18+.126*z-.12*pullHand,sway:-.19*x-.179*pullHand,rise:.075*flip-.076*pullHand,
-      tilt:-.115*x})
+    const hit=Math.max(...a.lights),miss=smooth(reset*5)*(1-smooth((reset-.31)*3))
+    const track=smooth((reset-.04)/.39)
+    const gaze=mix(a.x,1.386,track),depth=mix(a.z,z,track)
+    player(t,hands,{lean:.17+.13*flip+.14*pullHand-.088*hit+.08*miss,look:-.315*gaze-.229*pullHand,
+      nod:-.18+.126*depth-.12*pullHand-.21*miss+.12*hit,sway:-.19*gaze-.179*pullHand,
+      rise:.075*flip-.076*pullHand+.093*hit,tilt:-.115*gaze})
   })
 }
 
@@ -266,23 +290,29 @@ export function arcade(g,rig,stool,cylinder){
     return m
   })
   rig.animate(t=>{
-    const u=t%1,x=.692*sin(2*t),aim=.692*sin(2*Math.floor(t))
-    display.strength=.447+.394*smooth(1-Math.abs(u-.51)*5)
-    const roll=-.479*cos(2*t),push=smooth((u-.83)*9)+1-smooth(u*6)
+    const {start,elapsed,item:{delay,duration,hit}}=volleys(t)
+    const u=elapsed-delay,x=pilot(t),aim=pilot(start+delay)
+    const dodge=hit?0:(aim>0?-.44:.44)*smooth((u-.09)*3.4)
+    const flash=hit?smooth(1-Math.abs(u-.5)*6):0
+    display.strength=.447+.394*flash
+    const roll=-.34*cos(2*t)-.14*cos(3.7*t)
+    const push=smooth(1-Math.abs(u)*6)
     put(stick,frame,-.478,1.677,-.822,0,0,roll)
     put(button,frame,.478,1.685-.063*push,-.822)
     put(ship,frame,x,2.016,-.555)
-    put(shot,frame,aim,2.132+1.84*u,-.556,0,0,0,+(u<.49))
-    put(enemy,frame,aim,3.058,-.553,0,0,0,1-smooth((u-.499)*9))
+    put(shot,frame,aim,2.132+2*u,-.556,0,0,0,+(u>=0 && u<(hit?.46:.56)))
+    put(enemy,frame,aim+dodge,3.058,-.553,0,0,0,
+      smooth(elapsed*6)*(hit?1-smooth((u-.46)*9):smooth((duration-elapsed)*6)))
     stars.forEach((m,i)=>{
       const burst=i<7
-      const a=i*PI/3.5,r=(u-.49)*1.13
+      const a=i*PI/3.5,r=(u-.46)*1.13
       put(m,frame,burst?aim+r*cos(a):1.76*(i*.618%1-.5),
         burst?3.07+r*sin(a):3.27-(i*.377+t*.52)%1.39,-.54,
-        0,0,0,burst && u>.49?1.88*(1-smooth((u-.51)*4)):burst?0:.88)
+        0,0,0,burst?(hit && u>.46?1.88*(1-smooth((u-.47)*4)):0):.88)
     })
+    const miss=dodge*smooth((duration-elapsed)*4)
     player(t,[[-.478-.284*sin(roll),1.966,-.82],[.478,1.857-.063*push,-.82]],
-      {look:-x*.35,lean:.126+.136*push,nod:.191+.092*sin(u*PI*2),
-        sway:-.248*x,tilt:-.136*cos(2*t),rise:.112*smooth(1-Math.abs(u-.56)*6)})
+      {look:-x*.35-.38*miss,lean:.126+.136*push,nod:.191+.06*sin(t*4)+.09*flash,
+        sway:-.248*x,tilt:.28*roll-.19*miss,rise:.112*flash})
   })
 }

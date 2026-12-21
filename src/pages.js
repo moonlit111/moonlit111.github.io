@@ -74,7 +74,7 @@ function projectList(filter,items=projects){
     </article>`).join('')
 }
 
-export function initPages(onScene){
+export function initPages(onScene,onNext){
   const panel=document.querySelector('#panel'),page=document.querySelector('#page'),heading=document.querySelector('#heading')
   const home=document.title
   const titles={about:['关于我','hat'],projects:['项目工坊','flask'],blog:['博客书阁','book']}
@@ -93,6 +93,13 @@ export function initPages(onScene){
       panel.close()
       document.title=project.name+' · Moonlit111'
       details.innerHTML=projectList(0,[project])
+      if(project.id==='gomoku'||project.id==='beads'){
+        const bar=document.createElement('div')
+        bar.id='activity'
+        bar.innerHTML='<span></span><button type="button">'+(project.id==='gomoku'?'换一局':'换张图纸')+'</button>'
+        bar.querySelector('button').onclick=onNext
+        details.querySelector('h3').after(bar)
+      }
       if(project.id==='piano'){
         details.prepend(instrument)
         instrument.hidden=false

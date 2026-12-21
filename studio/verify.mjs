@@ -7,12 +7,12 @@ import {projects} from '../src/pages.js'
 import {daylight} from '../src/clock.js'
 import {moveLid} from '../src/flight.js'
 import {materialTile} from '../src/textures.js'
-import {match,games} from '../src/gomoku.js'
-import {teams,mosaicTime,placement} from '../src/beads.js'
+import {match,tournament} from '../src/gomoku.js'
+import {patterns,mosaic,placement} from '../src/beads.js'
 import {shopLots,waterside,turrets,stalls} from '../src/lots.js'
 import {maxLights} from '../src/illumination.js'
-import {camera,reflectionScale} from '../src/render.js'
-import {simulateBall} from '../src/pinball.js'
+import {camera,reflectionScale,zoomFocus} from '../src/render.js'
+import {pinGames} from '../src/pinball.js'
 import {layers} from '../src/sceneCache.js'
 
 function checkLayers(mesh,actors){
@@ -75,6 +75,25 @@ for(const elevation of [.159,.619,1.36])for(const h of [.04,.12,.797]){
   assert(Math.abs(my-y-2*h*reflectionScale(view)*view.h)<1e-6,'Mirror contact detached from plane')
 }
 
+// A wheel gesture may cross both zoom limits between consecutive renders.
+// Check off-centre rooms, near-corner points and subsequent orbiting.
+for(const [cx,cy] of [[540,319],[356,316],[540,242]]){
+  const base=camera(1080,607,-.61,.59,8,cx,cy,[1,8,23])
+  for(const point of [[-36,15,41],[22,-2,16],base.target]){
+    const [x,y]=base.project(...point)
+    let focus=base.target,before=base.unit
+    for(const unit of [1.76,20,192,192,8]){
+      focus=zoomFocus(base,focus,x/base.w,y/base.h,before,unit)
+      const next=camera(1080,607,-.61,.59,unit,cx,cy,focus)
+      const [u,v]=next.project(...point)
+      assert(Math.hypot(u-x,v-y)<1e-8,'Cursor drifted during wheel zoom')
+      const rotated=camera(1080,607,-1.1,1.3,unit,cx,cy,focus)
+      assert.deepEqual(rotated.project(...focus),[cx,cy])
+      before=unit
+    }
+    assert(focus.every((v,i)=>Math.abs(v-base.target[i])<1e-8))
+  }
+}
 for(let minute=0;minute<1440;minute++){
   const {day,night,dusk,lamps}=daylight(minute)
   assert(Math.abs(day+night+dusk-1)<1e-6)
@@ -186,7 +205,12 @@ for(const {id} of projects){
 }
 let offset=0
 const winners=new Set()
-for(const [round,{moves,times,duration,win}] of games().entries()){
+const openings=new Set()
+for(let round=0;round<8;round++){
+  const {item:{moves,turns,duration,win,seed}}=tournament(offset)
+  openings.add(seed)
+  assert(moves.length<=30)
+  assert(new Set(turns.map(t=>t.take-t.start)).size===turns.length)
   assert.deepEqual(moves[0],[0,0])
   assert.equal(new Set(moves.map(p=>p.join(','))).size,moves.length)
   let blocks=0
@@ -220,52 +244,74 @@ for(const [round,{moves,times,duration,win}] of games().entries()){
       assert.equal(win.length,5)
       for(const [a,b] of win)assert(own.some(([c,d])=>c===a && d===b))
     }
+    const {start,take,flight,hover,action}=turns[i]
+    assert(take>start)
+    if(action==='block' || action==='win')assert(take-start<.76)
+    assert.equal(match(offset+(start+take)/2).u,0)
     for(const u of [.11,.43,.664,.956]){
-      const move=match(offset+times[i]+u*(times[i+1]-times[i]))
+      const move=match(offset+take+u*flight+(u>.477?hover:0))
       assert.equal(move.round,round)
       assert.equal(move.i,i)
       assert.equal(move.e,i%2?1:-1)
       if(u>.61)assert.deepEqual(move.lift.map(v=>Math.round(v*1000)),[x*210,976,z*210])
-      if(u===.43)assert(move.lift[1]>1.4)
+      if(u===.43)assert(move.lift[1]>1.32)
     }
   }
   assert(blocks>0)
   offset+=duration
 }
 assert.equal(winners.size,2)
-assert.deepEqual(match(0),match(offset))
+assert.equal(openings.size,8)
+assert.equal(match(offset).round,8)
 
-const pegs=new Set(),slots=new Map()
-for(const team of teams){
-  for(const {target,source,key} of team.steps){
-    assert(!pegs.has(target.join(',')),'Two beads on the same peg')
-    pegs.add(target.join(','))
-    const slot=source.join(',')
-    if(slots.has(slot))assert.equal(slots.get(slot),key)
-    slots.set(slot,key)
-  }
-  let previous,seen=0
-  for(let t=0;t<mosaicTime;t+=.011){
-    const {index,u,tip,grip}=placement(t,team)
-    if(previous)assert(Math.hypot(...tip.map((v,k)=>v-previous[k]))<.17,'Tweezer jumped')
-    previous=tip
-    if(u>.255 && u<.687)assert.equal(grip,1)
-    if(u>.688 && u<.763){
-      assert.deepEqual(tip,team.steps[index].target)
-      if(index===seen)seen++
+const seenPatterns=new Set()
+offset=0
+for(let i=0;i<patterns.length;i++){
+  const {item:{pattern,teams,duration},next}=mosaic(offset)
+  seenPatterns.add(pattern.name)
+  assert.notEqual(mosaic(next).item.pattern,pattern)
+  const pegs=new Set(),slots=new Map()
+  const art=new Map(pattern.dots.map(({x,z,key})=>[[x*.232,1.397,2.74+z*.232].join(','),key]))
+  for(const team of teams){
+    for(const {target,source,key} of team.steps){
+      assert(!pegs.has(target.join(',')),'Two beads on the same peg')
+      pegs.add(target.join(','))
+      assert.equal(art.get(target.join(',')),key)
+      const slot=source.join(',')
+      if(slots.has(slot))assert.equal(slots.get(slot),key)
+      slots.set(slot,key)
     }
+    let previous,seen=0
+    for(let t=0;t<duration;t+=.006){
+      const {index,u,tip,grip}=placement(t,team)
+      if(previous)assert(Math.hypot(...tip.map((v,k)=>v-previous[k]))<.17,'Tweezer jumped')
+      previous=tip
+      if(u>.255 && u<.687)assert.equal(grip,1)
+      if(u>.688 && u<.763){
+        assert.deepEqual(tip,team.steps[index].target)
+        if(index===seen)seen++
+      }
+    }
+    assert.equal(seen,team.steps.length)
   }
-  assert.equal(seen,team.steps.length)
-  assert.deepEqual(placement(mosaicTime,team),placement(0,team))
+  for(let t=0;t<duration;t+=.017){
+    const [a,b]=teams.map(team=>placement(t,team).tip)
+    assert(Math.hypot(...a.map((v,k)=>v-b[k]))>.4,'The students crossed their tweezers')
+  }
+  assert.equal(pegs.size,pattern.dots.length)
+  offset=next
 }
-for(let t=0;t<mosaicTime;t+=.017){
-  const [a,b]=teams.map(team=>placement(t,team).tip)
-  assert(Math.hypot(...a.map((v,k)=>v-b[k]))>.4,'The students crossed their tweezers')
+assert.equal(seenPatterns.size,6)
+
+offset=0
+const shots=new Map()
+for(let i=0;i<6;i++){
+  const {item,next}=pinGames(offset)
+  for(const {speed,frames} of item.games)shots.set(speed,frames)
+  offset=next
 }
-assert.equal(pegs.size,114)
-assert.equal(slots.size,7) // Only the student filling in the lower half needs pink.
-for(const speed of [5.52,6.26,6.72]){
-  const game=simulateBall(speed)
+assert.equal(shots.size,17)
+for(const game of shots.values()){
   assert(game.at(-1).z < -2.13 && game.at(-1).flips>0)
   assert(game.some(f=>f.lights.includes(1)))
   for(const [i,{x,z,score,paddles}] of game.entries()){
@@ -283,4 +329,4 @@ for(const t of [2.5,3.8,5.5,7.2]){
   assert(mesh.every(Number.isFinite))
   assert(mesh.length<=640000)
 }
-console.log('Passed: lot clearance, reflection planes, daylight, textures, arch, seasons, ice, skeletons, greetings, plumes, hinge, residents, render layers, Gomoku, bead placement, pinball and flight meshes.')
+console.log('Passed: lot clearance, cursor zoom, reflection planes, daylight, textures, arch, seasons, ice, skeletons, greetings, plumes, hinge, residents, render layers, Gomoku, bead placement, pinball and flight meshes.')
