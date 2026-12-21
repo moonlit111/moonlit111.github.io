@@ -306,34 +306,26 @@ function reset(){
   state=room?roomView():street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
-function zoom(factor,x=.5,y=.5){
+// The focus projects to the center of the scene, which can be offset to
+// make room for a project's description. Only a deliberate pan moves it.
+function zoom(factor,from=state.zoom){
   if(flight)return
   dissolve?.remove();dissolve=null
-  const before=state.zoom
-  state.zoom=clamp(state.zoom*factor,room?roomView().zoom*.55:.22,24)
-  const delta=(1/before-1/state.zoom)/base
-  translateFocus((x-(view?.cx/w||.5))*w*delta,((view?.cy/h||.5)-y)*h*delta)
+  state.zoom=clamp(from*factor,room?roomView().zoom*.55:.22,24)
   dirty=true
-}
-function translateFocus(horizontal,vertical){
-  if(!view)return
-  const limits=[60,43,59]
-  state.focus=state.focus.map((p,i)=>{
-    const center=i===2?27:0
-    return clamp(p+view.right[i]*horizontal+view.up[i]*vertical,center-limits[i],center+limits[i])
-  })
-}
-function pivot(){
-  if(room || !gpu || !ready || !view || state.zoom<1.4)return
-  const distance=gpu.pivot(view)
-  state.focus=state.focus.map((p,i)=>p+view.depth[i]*distance)
 }
 $('near').onclick=()=>zoom(1.3)
 $('far').onclick=()=>zoom(1/1.3)
-function move(x,y,pan){
+function move(x,y,pan,from=state.focus){
   if(flight)return
   if(pan){
-    translateFocus(-x*w/(state.zoom*base),y*h/(state.zoom*base))
+    if(!view)return
+    const unit=state.zoom*base,limits=[60,43,59]
+    state.focus=from.map((p,i)=>{
+      const center=i===2?27:0
+      const delta=(-x*w*view.right[i]+y*h*view.up[i])/unit
+      return clamp(p+delta,center-limits[i],center+limits[i])
+    })
   }else{
     state.yaw-=x*4.2
     if(room)state.yaw=clamp(state.yaw,-1.47,-.08)
@@ -342,17 +334,22 @@ function move(x,y,pan){
   dirty=true
 }
 const pointers=new Map()
-let travel=0,pressed=0
+let travel=0,pressed=0,pinch
+function fingers(){
+  const [[x,y],[u,v]]=pointers.values()
+  return {x:(x+u)/2,y:(y+v)/2,span:Math.max(8,Math.hypot(x-u,y-v))}
+}
+function releasePointer(e){
+  if(pointers.delete(e.pointerId))pinch=null
+}
 world.oncontextmenu=e=>e.preventDefault()
 world.onpointerdown=e=>{
-  if(flight)return
+  if(flight || pointers.size>=2)return
   dissolve?.remove();dissolve=null
-  if(!pointers.size && e.button===0){
-    pressed=pick(e)
-    if(!e.shiftKey)pivot()
-  }
+  if(!pointers.size && e.button===0)pressed=pick(e)
   world.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
+  if(pointers.size===2)pinch={...fingers(),zoom:state.zoom,focus:state.focus}
   travel=pointers.size===1?0:99
 }
 world.onpointermove=e=>{
@@ -371,11 +368,12 @@ world.onpointermove=e=>{
   if(travel<3)return
   const width=world.clientWidth,height=world.clientHeight
   if(pointers.size===1)move(dx/width,dy/height,e.buttons!==1 || e.shiftKey)
-  else{
-    const [u,v]=[...pointers].find(([k])=>k!==id)[1]
-    const before=Math.hypot(x-u,y-v),after=Math.hypot(e.clientX-u,e.clientY-v)
-    if(before>8 && after>8)zoom(after/before,(x+u)/2/width,(y+v)/2/height)
-    move(dx/2/width,dy/2/height,true)
+  else if(pinch){
+    // Pointer events arrive one finger at a time. Compare both fingers to
+    // the same starting pose so a symmetric pinch has no residual pan.
+    const pair=fingers()
+    zoom(pair.span/pinch.span,pinch.zoom)
+    move((pair.x-pinch.x)/width,(pair.y-pinch.y)/height,true,pinch.focus)
   }
 }
 world.onpointerleave=()=>highlight(0)
@@ -396,12 +394,12 @@ world.onpointerup=e=>{
       sound.magic(e.clientX/world.clientWidth*2-1)
     }
   }
-  pointers.delete(e.pointerId)
+  releasePointer(e)
 }
-world.onlostpointercapture=world.onpointercancel=e=>pointers.delete(e.pointerId)
+world.onlostpointercapture=world.onpointercancel=releasePointer
 world.addEventListener('wheel',e=>{
   e.preventDefault()
-  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-300,300)*.0015),e.clientX/world.clientWidth,e.clientY/world.clientHeight)
+  zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-300,300)*.0015))
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if($('panel').open||e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
@@ -409,7 +407,6 @@ window.addEventListener('keydown',e=>{
   if(showStart!==null)return
   if(e.key==='Escape' && street){$('leave').click();return}
   if(flight)return
-  if(e.key.startsWith('Arrow') && !e.repeat && !e.shiftKey)pivot()
   switch(e.key){
     case 'ArrowRight':move(.04,0,e.shiftKey);break
     case 'ArrowLeft':move(-.04,0,e.shiftKey);break

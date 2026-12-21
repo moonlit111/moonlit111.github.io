@@ -736,15 +736,6 @@ export function renderer(canvas){
     glow(view,time,sky,fixtures,actors,inside,scaleX,scaleY)
     smoke.draw(uniforms)
   }
-  // The G-buffer stores linear depth in alpha. Read only once at the
-  // start of an orbit, keeping the visible surface under the pivot.
-  function pivot(view){
-    const rgba=new Uint8Array(4)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
-    gl.readPixels(Math.floor(view.cx*scaleX),Math.floor((view.h-view.cy)*scaleY),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-    return rgba[3]?(rgba[3]/255*2-1)*135:0
-  }
   // A second framebuffer attachment tracks visible house fragments through
   // occlusion, so any visible wall or tile works from any camera angle.
   function hit(x,y){
@@ -756,5 +747,5 @@ export function renderer(canvas){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[0]
   }
-  return {limit,resize,load,draw,pivot,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
+  return {limit,resize,load,draw,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
 }
