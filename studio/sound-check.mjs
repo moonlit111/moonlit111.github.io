@@ -51,6 +51,27 @@ assert.equal(keyPose(.9).pedal,1)
 assert.equal(keyPose(2.4).pedal,0)
 setPiece(demo)
 assert(demo.notes.every(n=>n.up>n.start && n.end>=n.up))
+assert(!demo.duet)
+const hit=(key,start=0)=>({key,start,velocity:.8,up:start+.06,end:start+3})
+assert(!score(Array.from({length:60},(_,i)=>hit(60,i*.25))).duet)
+assert(!score(Array.from({length:60},()=>hit(60))).duet)
+assert(score([36,58,84].map(k=>hit(k))).duet)
+assert(score(Array.from({length:11},(_,i)=>hit(50+i))).duet)
+const fast=score(Array.from({length:120},(_,i)=>hit(40+i%36,i*.045)))
+assert(fast.duet)
+assert(fast.four.every(line=>line.length))
+assert.equal(fast.four.flat().length,fast.notes.length)
+setPiece(fast)
+for(const note of fast.notes){
+  const t=note.start+.018
+  const solo=keyPose(t),duo=keyPose(t,true)
+  assert.equal(solo.hands.length,2)
+  assert.equal(duo.hands.length,4)
+  assert.deepEqual(solo.depth,duo.depth)
+  assert(duo.hands.some(([,y,,down,key])=>key===note.key&&down>.99&&y<1.9))
+  assert(duo.hands.every(([x],i,h)=>!i||x-h[i-1][0]>.319))
+}
+setPiece(demo)
 
 // Exercise the exact assets and filenames the browser will request.
 const library=new URL('../assets/midi/',import.meta.url)

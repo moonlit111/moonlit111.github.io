@@ -244,7 +244,7 @@ export function tower(scene){
 
 export function observatory(scene){
   const {box,cone,local,light,interactive,brass,cylinder,table,lamp,move,ring,star,reading,beam,moon,
-    pupil,specks,telescope,navy,jade,deep,shadow,ink,gilt,pale,glow,edge}=scene
+    guest,specks,telescope,navy,jade,deep,shadow,ink,gilt,pale,glow,edge}=scene
   const {sin,cos,PI}=Math
   // Open sky behind the orrery. Twin constellation frames repeat the
   // clock's moon and star, leaving the skyline visible between the ribs.
@@ -307,8 +307,8 @@ export function observatory(scene){
     lamp(-4.591,1.433,-2.51)
   })
   interactive(4,()=>telescope(-5.814,2.788,2.588))
-  pupil(-2.79,-.652,.116,0,0x5a3b9a,0)
-  pupil(1.812,-5.074,2.139,6,0x136986,0)
+  guest(-2.79,-.652,.116)
+  guest(1.812,-5.074,2.139)
   interactive(5,()=>{
     local(5.156,1.816,-.24,()=>{
       cylinder(0,.01,0,1.968,.182,edge,24)

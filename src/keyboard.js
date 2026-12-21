@@ -17,23 +17,66 @@ export function after(items,t){
   return a
 }
 
-export function score(notes,loop=false){
+// Count new key strikes, never the sound tail left by the pedal. A single
+// impossible chord also counts, even in an otherwise very slow piece.
+function needsPartner(notes){
+  const strikes=[]
+  for(let i=0;i<notes.length;){
+    const start=notes[i].start,chord=new Set()
+    while(i<notes.length && notes[i].start-start<.032)chord.add(notes[i++].key)
+    // Multiple MIDI tracks sometimes double the very same pitch.
+    for(let j=0;j<chord.size;j++)strikes.push(start)
+    if(start-strikes.at(-36)<2 || start-strikes.at(-22)<1)return true
+    if(chord.size<3)continue
+    const keys=[...chord].sort((a,b)=>a-b)
+    // Each hand covers up to five fingers and a generous octave stretch.
+    let j=0
+    while(j<5 && keys[j]-keys[0]<=14)j++
+    if(keys.length-j>5 || keys.at(-1)-keys[j]>14)return true
+  }
+  return false
+}
+
+// Split once per score so rests, scrubbing and the optional wrong note
+// cannot change the number of people on the bench mid-phrase.
+function parts(notes,cuts){
+  const lines=Array.from({length:cuts.length+1},()=>[])
+  for(const n of notes){
+    let i=0
+    while(n.key>=cuts[i])i++
+    const line=lines[i],chord=line.at(-1)
+    if(chord && n.start-chord.start<.03){
+      chord.up=Math.max(chord.up,n.up)
+      // Aim at a real struck key, not empty space at a chord's centroid.
+      if(n.velocity>chord.velocity)Object.assign(chord,{key:n.key,velocity:n.velocity})
+    }else line.push({key:n.key,velocity:n.velocity,start:n.start,up:n.up})
+  }
+  return lines
+}
+
+export function score(notes,loop=false,duet=needsPartner(notes)){
   const keys=Array.from({length:88},()=>[])
-  const hands=[[],[]]
   let duration=0
   for(const n of notes){
     keys[n.key-21].push(n)
-    const hand=hands[Number(n.key>=60)]
-    const {x,black}=keyboard[n.key-21]
-    const prev=hand.at(-1)
-    if(prev && n.start-prev.start<.03){
-      prev.x+=(x-prev.x)/++prev.count
-      prev.black||=black
-      prev.up=Math.max(prev.up,n.up)
-    }else hand.push({x,black,start:n.start,up:n.up,count:1})
     duration=Math.max(duration,n.end)
   }
-  return {notes,keys,hands,loop,duration:duration+(loop?.02:.65)}
+  const hands=parts(notes,[60])
+  // Keep the practice room's single pianist independent of the hall.
+  let four
+  if(duet){
+    const split=[]
+    let total=0
+    for(const [i,line] of keys.entries()){
+      total+=line.length
+      while(split.length<3 && total*4>=notes.length*(split.length+1)){
+        const lo=[40,56,70][split.length],hi=[55,68,86][split.length]
+        split.push(Math.max(lo,Math.min(hi,i+22)))
+      }
+    }
+    four=parts(notes,split)
+  }
+  return {notes,keys,hands,four,duet,loop,duration:duration+(loop?.02:.65)}
 }
 
 function study(){
@@ -91,7 +134,7 @@ export function liveScore(original,random=Math.random){
     notes.push({...n,start:n.start+delay,up:n.up+delay,end:n.end+delay})
   }
   if(!slips.length)return original
-  return {...score(notes,original.loop),slips,duration:original.duration+delay}
+  return {...score(notes,original.loop,original.duet),slips,duration:original.duration+delay}
 }
 
 // Transport controls always address the unmodified score, even mid-gesture.
@@ -111,7 +154,7 @@ export function stumble(t){
 }
 
 const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
-export function keyPose(t){
+export function keyPose(t,four=false){
   if(piece.loop)t%=piece.duration
   let pedal=0
   const depth=piece.keys.map(list=>{
@@ -120,20 +163,37 @@ export function keyPose(t){
     if(n.end>n.up+.06)pedal=Math.max(pedal,ease((t-n.start)/.09)*ease((n.end+.07-t)/.11))
     return ease((t-n.start+.029)/.039)*ease((n.up+.063-t)/.072)
   })
-  const hands=piece.hands.map((line,i)=>{
+  const lines=four && piece.four || piece.hands
+  const rest=lines.length===4?[-1.31,-.42,.42,1.31]:[-.54,.48]
+  const hands=lines.map((line,i)=>{
     const index=after(line,t)
     const now=line[index-1],next=line[index]
-    const idle={x:i?.48:-.54,black:false}
-    const from=now && t<now.up+.62?now:idle
-    const to=next && next.start-t<.24?next:idle
-    const move=to!==idle?ease(1-(to.start-t)/Math.max(.035,Math.min(.22,(to.start-(now?.start??-1))*.58))):
-      now?ease((t-now.up-.12)/.5):1
-    const down=now?ease((t-now.start+.035)/.049)*ease((now.up+.052-t)/.08):0
-    const raised=Number(from.black)*(1-move)+Number(to.black)*move
-    return [from.x+(to.x-from.x)*move,1.843-.078*down+.113*raised+.233*move*(1-move),-.734+.26*raised]
+    const idle={x:rest[i],black:false}
+    const from=now?keyboard[now.key-21]:idle
+    const to=next?keyboard[next.key-21]:idle
+    // Reserve the first part of even a fast note for key contact. Short
+    // runs travel along the keys, only larger leaps need an arched wrist.
+    const interval=next?next.start-(now?.start??-1):1
+    const move=next?ease(1-(next.start-t)/Math.min(.2,interval*.43)):0
+    const relax=now?ease((t-now.up-.12)/.5):1
+    const strike=now?depth[now.key-21]:0
+    const down=strike*(1-move)
+    const startX=from.x+(idle.x-from.x)*relax
+    const black=Number(from.black)*(1-relax)*(1-move)+Number(to.black)*move
+    const arc=move*(1-move)*ease(interval/.26)*Math.min(.26,.3*Math.abs(to.x-from.x))
+    return [startX+(to.x-startX)*move,1.84-.087*down+.131*ease(black/.6)+arc,
+      -.768+.295*ease((black-.6)/.4),down,now?.key]
   })
-  // Keep the wrists apart when both parts meet around middle C.
-  const gap=Math.max(0,.27-(hands[1][0]-hands[0][0]))*.5
-  hands[0][0]-=gap;hands[1][0]+=gap
+  // Project wrists into keyboard order even when four parts converge.
+  const gap=.32
+  for(let i=0;i<hands.length;i++){
+    const hand=hands[i]
+    hand[0]=Math.max(-2.328+i*gap,Math.min(2.328-(hands.length-1-i)*gap,hand[0]))
+    for(let j=i;j>0 && hands[j][0]-hands[j-1][0]<gap;j--){
+      const shift=(gap-hands[j][0]+hands[j-1][0])/(i-j+2)
+      hands[j-1][0]-=shift*(i-j+1)
+      for(let k=j;k<=i;k++)hands[k][0]+=shift
+    }
+  }
   return {depth,hands,pedal,scratch:stumble(t)}
 }

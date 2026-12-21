@@ -12,7 +12,7 @@ function portal({cylinder,cone,reading,light,brass,edge},x,z){
 export function classroom(scene){
   const {box,cone,local,beam,light,interactive,oak,edge,gold,paper,brass,books,cylinder,
     plant,table,stool,shelf,g,move,ring,star,candle,rug,banner,tome,reading,
-    pupil,specks,jade,gilt,pale,sides,tau}=scene
+    guest,specks,jade,gilt,pale,sides,tau}=scene
   const {sin,cos,PI}=Math
   rug(.35,-.389,10.53,8.477,0x1d615c)
   for(const s of sides){
@@ -64,14 +64,14 @@ export function classroom(scene){
       let u=x+1.141*b
       local(u,z-1.811,0,()=>stool(0,0,1.15,true))
       const a=(s>0?1:0)+2*i+(b>0?4:0)
-      if(a!==4&&a!==3)pupil(u,z-1.625,PI-.043*b,[8,3,7,6,8,0,4,7][a],books[a%6],1.118)
+      if(a!==4&&a!==3)guest(u,z-1.625,PI-.043*b,1.118)
       reading(u,1.425,z-.137,.094*s,.764)
       if(b===s)writingSet(g,cylinder,u+.495,1.45,z+.456)
       else tome(u+.211,1.421,z+.421,books[a%6],.729,.18)
     }
     candle(x,1.442,z+.253,.522,1.023)
   }
-  pupil(-1.63,3.883,.124,8,0x642b6c,0,.426)
+  guest(-1.63,3.883,.124,0,.426)
   interactive(6,()=>portal(scene,6.827,-2.865))
   for(let i=0;i<4;i++){
     const x=(i-1.5)*3.227
@@ -152,7 +152,7 @@ export function gallery(scene){
     })
   }
   for(let a of sides){
-    const x=a*7.826,z=-.373
+    const x=a*7.826,z=.54
     cylinder(x,0,z,.879,.27,stone)
     for(let b of sides){
       box(x+b*.276,.26,z,.39,1.328,.449,0x494059)
@@ -173,7 +173,7 @@ export function gallery(scene){
   }
   pupil(-2.631,-1.339,2.754,3,0x4c3883,0)
   pupil(3.207,-1.386,-2.572,6,jade,0)
-  interactive(4,()=>portal(scene,.26,-1.019))
+  interactive(4,()=>portal(scene,.26,.23))
   specks(17,9,7,98)
 }
 
@@ -283,7 +283,7 @@ export function lounge(scene){
 
 export function alchemy(scene){
   const {box,cone,wall,beam,rand,pick,light,interactive,oak,paper,brass,books,cylinder,
-    plant,table,lamp,cabinet,move,ring,star,rug,post,lancet,tome,pupil,specks,
+    plant,table,lamp,cabinet,move,ring,star,rug,post,lancet,tome,guest,specks,
     dusk,navy,ink,gilt,pale,iron,sides,tau}=scene
   const {sin,cos,PI}=Math
   rug(.41,-1.609,8.321,7.581,0x252655)
@@ -364,8 +364,8 @@ export function alchemy(scene){
     light(0,3.214,z,6.123,0x3eff86,1.528)
     light(0,.813,z,4.548,0xff6632,1.315)
   })
-  pupil(-2.898,-1.474,1.236,0,0x285455,0)
-  pupil(2.753,-1.196,-1.021,3,0x81255b,0)
+  guest(-2.898,-1.474,1.236)
+  guest(2.753,-1.196,-1.021)
   for(let s of sides){
     let x=s*5.784
     cabinet(x,-3.494,2.744,2,2)

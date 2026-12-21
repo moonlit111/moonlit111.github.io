@@ -1,5 +1,6 @@
 import {pickId,inTower,roofHeight} from './castleMap.js'
 import {resident,roomRig} from './residents.js'
+import {upperRoll,balcony,listen,passage} from './audience.js'
 import {furniture} from './rooms.js'
 import {hall,library,office} from './greatHall.js'
 import {stairs,clocktower,observatory,tower} from './towers.js'
@@ -10,6 +11,11 @@ const woodwork={tower:6,hall:6,library:4,office:1,stairs:7,clocktower:5,observat
 
 export function makeCastle(id,g,scale,offset){
   const rig=roomRig(scale,offset)
+  rig.visitors=[]
+  const roll=upperRoll(furniture(g,woodwork.classroom).books)
+  for(const [zone,students] of Object.entries(roll)){
+    for(const [role,col] of students)rig.visitors.push({zone,role,col})
+  }
   // Geometry, poses, pick IDs and lamps all share the same floor transform.
   function place(name,x,y,z,yaw=0,size=1){
     const root=rig.joint()
@@ -30,6 +36,7 @@ export function makeCastle(id,g,scale,offset){
     place('library',-20.19,0,-2.16,Math.PI/2,.894)
     place('lounge',19.96,0,-2.06,-Math.PI/2,1.027)
     place('gallery',18.54,8.65,12.485,0,.669)
+    balcony(g,rig,rig.visitors)
   }
   return rig.finish()
 }
@@ -181,14 +188,29 @@ function furnish(id,g,rig){
       box(0,y+.15,-.36,.072,.014,.599,red)
     })
   }
+  let visitor=rig.visitors.findIndex(v=>v.zone===id)
+  function guest(x,z,yaw,seat=0,high=0){
+    const {role,col}=rig.visitors[visitor]
+    pupil(x,z,yaw,role,col,seat,high)
+  }
   function pupil(x,z,yaw,role,col,seat=.973,high=0,look=0){
-    let node=rig.joint()
-    rig.animate(()=>rig.put(node,rig.root,x,high,z,yaw))
+    const node=rig.joint()
+    let home
+    if(id!=='hall'){
+      const index=inTower(id)?visitor++:rig.visitors.push({zone:id,role,col})-1
+      home=passage(g,rig,x,high,z,index)
+    }
     const pose=resident(g,rig,node,[0,0,0,seat],col,role)
     rig.animate((t,sky)=>{
+      const size=home?home(sky):1
+      rig.put(node,rig.root,x,high+(1-size)*1.58,z,yaw,0,0,size)
       const phase=t*1.17+role+z+x,turn=Math.max(0,sin(phase*.53)),up=sky?.hour%6<.08?1:0
       const lift=seat?.22*Math.max(0,sin(phase)):0
-      pose(t,seat?[[-.364,1.716,-.948],[.36,1.681+lift,-.93+lift*.7]]:[[-.415,.979,-.19],[.46,1.079,-.25]],{lean:seat?.126:.02,nod:up?.25:seat?-.34+.13*turn:.083*sin(phase),look:look+.27*turn,sway:.037*cos(phase),tilt:.045*sin(phase),rise:seat?.012*turn:.052*turn})
+      const hands=seat?[[-.364,1.716,-.948],[.36,1.681+lift,-.93+lift*.7]]:[[-.415,.979,-.19],[.46,1.079,-.25]]
+      const posture={lean:seat?.126:.02,nod:up?.25:seat?-.34+.13*turn:.083*sin(phase),
+        look:look+.27*turn,sway:.037*cos(phase),tilt:.045*sin(phase),rise:seat?.012*turn:.052*turn}
+      if(id==='hall')listen(sky,x,z,yaw,posture,hands)
+      pose(t,hands,posture)
     })
   }
   function specks(w,h,d,n){
@@ -277,6 +299,6 @@ function furnish(id,g,rig){
       tube(1.135,1.136,.364,.004,blue)
     })
   }
-  builders[id]({...g,...items,g,rig,move,ring,star,moon,candle,rug,post,lancet,banner,rail,tome,reading,pupil,specks,
+  builders[id]({...g,...items,g,rig,move,ring,star,moon,candle,rug,post,lancet,banner,rail,tome,reading,pupil,guest,specks,
     cog,hands,fireplace,telescope,dusk,navy,jade,deep,red,fog,stone,shadow,ledge,ink,gilt,pale,glow,plum,iron,sides,tau})
 }

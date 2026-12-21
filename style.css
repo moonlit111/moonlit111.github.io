@@ -8,7 +8,7 @@ main{isolation:isolate;user-select:none;-webkit-user-select:none}
 #dialogue{position:absolute;top:0;left:0;pointer-events:none;max-width:min(16em,calc(100% - 20px));padding:6px 11px 7px;font:18px/1.26 var(--pixel);text-align:center;text-wrap:balance;color:#35203a;background:#fff2c7;border:2px solid #f6bd65;border-radius:6px;box-shadow:0 0 0 2px #321931,0 4px 0 2px #1c10257a,inset 0 2px #fffbea}
 #dialogue:after{content:"";position:absolute;left:var(--tail);bottom:-7px;width:10px;height:10px;background:#fff2c7;border:solid #f6bd65;border-width:0 2px 2px 0;box-shadow:2px 2px #321931;transform:translateX(-50%) rotate(45deg)}
 #dialogue.below:after{top:-7px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
-.flying #dialogue,.travel #dialogue,body:has(#panel[open],#recital:not([hidden]),#castle-map:not([hidden])) #dialogue{display:none}
+.flying #dialogue,.travel #dialogue,body:has(#panel[open],#castle-map:not([hidden])) #dialogue{display:none}
 @media(max-width:630px){#dialogue{font-size:15px;padding:5px 8px}}
 #world:active{cursor:grabbing}
 canvas,.brand img{image-rendering:pixelated;display:block}
@@ -401,6 +401,8 @@ header{z-index:3}
 #recital-close{position:absolute;right:8px;top:7px}
 #recital #score-name{max-width:100%}
 #recital #midi-notice{display:block;color:#f0d7c1;font-size:14px}
+#recital-view{float:right;padding:2px 6px;margin-left:6px;color:#ffdd93;font:14px var(--pixel);border:1px solid #aa7758}
+#recital-view:hover{background:#634973}
 .castle #message{pointer-events:none}
 @media(max-width:1010px),(max-height:560px){
   #castle-actions button{padding:8px 7px;font-size:16px}

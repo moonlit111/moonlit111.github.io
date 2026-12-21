@@ -6,7 +6,8 @@ import {dialogue} from './dialogue.js'
 import {dimensions} from './rooms.js'
 import {castleNav,castleView} from './castleNav.js'
 import {castleRoute,inHall,inTower,sharesRecital} from './castleMap.js'
-import {entranceDuration} from './grand.js'
+import {entranceDuration,partnerDuration} from './grand.js'
+import {piece} from './keyboard.js'
 import {forecast} from './weather.js'
 import {academyClock} from './clock.js'
 import {software} from './software.js'
@@ -157,7 +158,27 @@ let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
 let castlePan=null,follow=null,lastScore
-function manualCamera(){castlePan=follow=null;arrival=0}
+const concertView=$('recital-view')
+function manualCamera(){
+  castlePan=follow=null;arrival=0
+  if(concertView.getAttribute('aria-pressed')==='true'){
+    concertView.setAttribute('aria-pressed','false')
+    concertView.textContent='看全场'
+  }
+}
+const duetView=[-.25,.605,10.4,2.4,1.1,-2.61,7.83]
+const soloView=[-.09,.575,11.75,2.626,.135,-2.271,8.8]
+concertView.onclick=()=>{
+  const wide=concertView.getAttribute('aria-pressed')!=='true'
+  manualCamera()
+  const target=wide?[-.027,.371,55.8,5.78,0,.62,33]:piece.duet?duetView:soloView
+  castlePan={from:state,to:castleView(target,w,h,base),start:performance.now()}
+  if(wide){
+    concertView.setAttribute('aria-pressed','true')
+    concertView.textContent='看琴台'
+  }
+  dirty=true
+}
 function hallCamera(now,score){
   // Both the bow and the dolly use the transport clock, including pauses.
   if(inHall(room)&&score<0 && (lastScore===undefined||score<lastScore-.08)){
@@ -167,9 +188,18 @@ function hallCamera(now,score){
   lastScore=score
   if(follow && score!==undefined){
     const entrance=castleView([-.34,.416,13.75,2.43,-.68,-3.22,9.5],w,h,base)
-    const keyboard=castleView([-.09,.575,11.75,2.626,.135,-2.271,8.8],w,h,base)
-    state=score< -3.6?cameraPath(follow,entrance,clamp((score+entranceDuration)/2.74,0,1))
-      :cameraPath(entrance,keyboard,clamp((score+3.6)/3.6,0,1))
+    const keyboard=castleView(soloView,w,h,base)
+    const cue=piece.cue,lead=score+cue.change
+    const bench=castleView(duetView,w,h,base)
+    if(lead<0)state=lead< -3.6?cameraPath(follow,entrance,clamp((lead+entranceDuration)/2.74,0,1))
+      :cameraPath(entrance,cue.join?bench:keyboard,clamp((lead+3.6)/3.6,0,1))
+    else if(cue.change){
+      const age=score+partnerDuration
+      const start=cue.first?bench:follow
+      const aisle=castleView([-.17,.555,13.8,2.05,1,-3.59,10.6],w,h,base)
+      state=age<1?cameraPath(start,bench,age):age<3?cameraPath(bench,aisle,(age-1)/2):
+        cameraPath(aisle,piece.duet?bench:keyboard,clamp((age-5)/3.6,0,1))
+    }else state=keyboard
     if(score>=0)follow=null
   }else if(castlePan){
     const t=paused?1:clamp((now-castlePan.start)/1380,0,1)
@@ -656,7 +686,7 @@ function tick(now){
   if(room && dirty)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
   dirty=false
   gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
-  if(!flight)talk.update(gpu||cpu,room,view,now,paused,Number.isFinite(light.recital))
+  if(!flight)talk.update(gpu||cpu,room,view,now,paused,light.encore>4.4?undefined:light.recital)
   if(castle.current){
     fx.indoor(paused?0:dt)
     return

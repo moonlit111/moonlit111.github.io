@@ -1,7 +1,7 @@
 import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} from './keyboard.js'
 import {readMidi} from './midi.js'
 import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
-import {entranceDuration,performancePhase} from './grand.js'
+import {prelude,performancePhase} from './grand.js'
 import {castleRoute,sharesRecital} from './castleMap.js'
 
 const $=id=>document.getElementById(id)
@@ -17,9 +17,14 @@ export function concert(enable,redraw,resume){
   let hall=false,loaded=false,practice,selection,source=demo,speed=1,feedback='',loading=false
   let libraryMode='order',localMode='once'
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
-  const perform=()=>setPiece(slips.checked?liveScore(source):source)
+  let cue
+  const perform=()=>{
+    const track=slips.checked?liveScore(source):source
+    setPiece(hall?{...track,cue}:track)
+  }
   function controls(){
     const idle=hall&&!loaded
+    $('recital-view').hidden=!hall||idle
     $('transport').hidden=play.hidden=seek.parentElement.hidden=idle
     restore.hidden=hall||source===demo
     prev.hidden=forward.hidden=!selection || selection.tracks.length===1
@@ -156,10 +161,24 @@ export function concert(enable,redraw,resume){
   }
   function choose(next,name,entry,automatic=false){
     stop()
+    if(hall){
+      if(!loaded||position>=0){
+        cue=prelude(next.duet,loaded?source.duet:undefined)
+        position=-cue.duration
+      }else if(position<-cue.change){
+        // Keep the original walk and bow when changing the pending score.
+        const lead=position+cue.change
+        cue=prelude(next.duet)
+        position=lead-cue.change
+      }else if(next.duet!==source.duet){
+        // Reverse the trip from the assistant's current position.
+        position=-cue.change-position
+        cue=prelude(next.duet,source.duet)
+      }
+    }else position=0
     selection=entry
     source=next
     perform()
-    position=hall&&(!loaded||position<0)?-entranceDuration:0
     held=false
     if(hall){
       loaded=true

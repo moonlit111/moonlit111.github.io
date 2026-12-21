@@ -1,19 +1,33 @@
-import {keyboard,keyPose} from './keyboard.js'
+import {keyboard,keyPose,piece} from './keyboard.js'
 import {resident,mix,smooth} from './residents.js'
 
-// Time zero is the beginning of the MIDI timeline. The entrance counts
-// up to zero on the very same audio clock as the first hammer strike.
+// Time zero is the first bar. A change of seating is a prelude on the
+// transport clock, so pause, skip and seeking never need animation timers.
 export const entranceDuration=9.6
+export const partnerDuration=8.6
 const {PI,sin,cos}=Math
 const X=.455,Z=-1.38,A=1.09,H=.837
-const walkLine=-1.625,seatLine=-2.514,bench=-2.693
+const walkLine=-1.625,seatLine=-2.514,bench=-2.693,seat=.79
 const tread=.45,front=-5.552-4*tread,deck=H+.018
 const level=i=>.115+i*(deck-.115)/4
 const world=(x,z)=>[X+x*cos(A)-z*sin(A),Z+x*sin(A)+z*cos(A)]
+export const stageCenter=world(0,seatLine)
+
+export function prelude(duet,previous){
+  const first=previous===undefined
+  const join=duet&&!previous,leave=!duet&&!!previous
+  const change=join||leave?partnerDuration:0
+  return {first,join,leave,change,duration:change+(first?entranceDuration:0)}
+}
 export function performancePhase(time,duration){
   if(time>=duration)return '演奏结束'
-  if(time>=0)return '正在演奏'
-  const t=time+entranceDuration
+  if(time>=0)return piece.duet?'四手联弹':'正在演奏'
+  const cue=piece.cue??prelude(piece.duet)
+  if(time>=-cue.change){
+    if(cue.leave)return '助手离台'
+    return time<-7?'招手邀请助手':time<-1.3?'助手登台':'两人就座'
+  }
+  const t=time+cue.duration
   return t<3.71?'演奏者登台':t<5.88?'向观众鞠躬':'就座准备'
 }
 export function entrance(time){
@@ -51,14 +65,88 @@ export function entrance(time){
     stride,step,bow,sit,ready:ease(8.813,9.594)}
 }
 
+// Approach from behind the shared bench. The short turn at its treble
+// end leaves the pianist and the entire row of key levers unobstructed.
+function assistantPath(t,leave){
+  const age=t-.72
+  if(age<0)return null
+  const ease=(a,b)=>smooth((t-a)/(b-a))
+  const reverse=leave?PI*(1-ease(6.65,7.53)):0
+  if(t<3.32){
+    const p=entrance(age*1.22-entranceDuration)
+    if(leave&&p.feet)p.feet=p.feet.map(([z,y])=>[-z,y])
+    return {...p,x:.83,yaw:PI+reverse,ready:0}
+  }
+  const turn=ease(3.32,4.52),along=ease(4.44,6.03),round=ease(5.96,6.82)
+  const cross=ease(6.77,7.51),sit=ease(7.63,8.36)
+  const [u,v]=world(mix(-1.96,2.183,along)-(2.183-seat)*cross,mix(-3.77,walkLine,round)+(seatLine-walkLine)*sit)
+  const yaw=PI-1.64*ease(3.25,3.8)+(A+.07)*ease(4.12,4.79)+
+    PI/2*(ease(5.72,6.25)+ease(6.57,7.08)-ease(7.25,7.67))+reverse
+  const phase=PI*(2.18*turn+4*along+2.145*round+1.245*cross)/.542
+  const walk=ease(3.34,3.59)-ease(7.23,7.49)
+  return {x:mix(.83,u,turn),z:mix(-4.72,v,turn),y:deck,yaw,sit,bow:0,
+    stride:.206*sin(phase)*walk,step:cos(phase)*walk,ready:ease(7.96,8.59)}
+}
+
+// The moving finger reaches the top plane of the actual hinged key. Its
+// neighbours remain curled above the unpressed keys on either side.
+function touch(goal,depth){
+  const [x,y,z,down,key]=goal
+  const black=(z+.768)/.295
+  const wrist=y+.066+.025*down+.012*black
+  const offset=keyboard[key-21]?.x-x
+  if(!down || Math.abs(offset)>.08)return [wrist,[.096,0]]
+  const sharp=keyboard[key-21].black,angle=depth[key-21]*(sharp?.146:.095)
+  const surface=(sharp?1.74:1.61)+(sharp?.128:.129)/cos(angle)+(z+.116+.134)*Math.tan(angle)
+  const contact=smooth((down-.45)/.55)
+  return [wrist,[mix(.096,wrist+deck-H-surface-.003,contact),-offset*contact]]
+}
+
+function performer(g,rig,role,tint){
+  const node=rig.joint()
+  const pose=resident(g,rig,node,[0,0,0,0],tint,role,true)
+  const helper=role!==8
+  return (time,p,score,angle,slide=0,wave=0,summon=0)=>{
+    rig.put(node,rig.root,p?.x??0,p?.y??0,p?.z??0,p?.yaw??0,0,0,p?1:0)
+    if(!p){
+      // Child transforms must also disappear on the frame we return to solo.
+      pose(0,[[0,0,0],[0,0,0]],{foot:{weight:0,offset:0}})
+      return
+    }
+    const offset=helper?seat:-seat*slide
+    const hands=[-1,1].map((s,i)=>{
+      const goal=score?.hands[(helper?3:1)-i]??[offset-s*.49,1.84,-.768,0]
+      const [wrist,tip]=touch(goal,score?.depth)
+      const reach=seatLine-goal[2]
+      const x=mix(s*.433,offset-goal[0],p.ready)
+      const y=mix(1.063+.297*p.sit,wrist,p.ready)+.45*sin(PI*p.ready)
+      const z=mix(-.165+s*p.stride*.687-.609*p.sit-.313*p.bow,reach,p.ready)
+      if(i && wave)return [mix(x,1.04+.21*sin(12*summon),wave),
+        mix(y,2.77+.097*cos(12*summon),wave),mix(z,-.22,wave)]
+      return [x,y,z,p.ready===1?tip:undefined]
+    })
+    const playing=score?Math.max(...score.depth):0
+    const sway=.143*p.ready*(hands[0][0]+hands[1][0])
+    pose(time,hands,{
+      scratch:helper?0:score?.scratch,
+      feet:p.feet,stride:p.stride,step:.172*p.step,sit:p.sit,pedal:angle*p.sit,
+      foot:helper?{side:1,weight:1,offset:seat-.4}:{side:-1,weight:1-slide,offset:0},
+      rise:.049*Math.abs(p.step)+.10+.027*p.sit+.111*sin(PI*p.sit)+.041*sin(PI*slide)+.089*wave,
+      lean:.04+.91*p.bow+.29*p.sit+.076*playing-.22*wave,
+      twist:.53*wave,nod:-.083-.816*p.bow-.19*p.sit+.25*wave,look:.081*sin(time*2.2)+1.08*wave,
+      sway:.047*p.step+Math.max(-.189,Math.min(.189,sway)),tilt:.061*playing-.16*wave
+    })
+  }
+}
+
 export function grandPiano(scene){
   const {box,wall,face,cone,local,cylinder,light,star,moon,rig,g,brass,gilt,milk,pale,red,oak,edge,rand}=scene
   const ebony=0x1c1731,black=0x100e21,polish=0x171532,velvet=0x70203d
-  const player=rig.joint(),frame=rig.joint()
+  const frame=rig.joint()
   // A shallow octagonal platform, with a carpeted four-step approach.
   const outline=[[-3.51,-5.552],[3.51,-5.552],[4.34,-4.72],[4.34,1.29],[3.48,2.27],[-3.48,2.27],[-4.34,1.29],[-4.34,-4.72]]
   for(const [y,h,k,color] of [[.051,.468,1,edge],[.518,.084,1.009,brass],[.602,.157,.999,oak],[.759,.078,1.019,brass]]){
-    const pt=([x,z],dy)=>[x*k,y+dy,(z+1.57)*k-1.57]
+    const pt=([x,z],dy)=>[x*k*1.24,y+dy,(z+1.57)*k-1.57]
     for(let i=0;i<8;i++){
       const a=outline[i],b=outline[(i+1)%8]
       face([pt(a,0),pt(b,0),pt(b,h),pt(a,h)],color,.88+i%3*.095)
@@ -68,7 +156,7 @@ export function grandPiano(scene){
   function iColor(col){return col===brass?0x8d4734:col}
   for(let i=-7;i<=7;i++){
     let w=Math.abs(i)===7?7.002:Math.abs(i)===6?7.63:8.51
-    box(0,H,-1.63+i*.508,w,.018,.497,i%2?0x884235:0x74353a,6)
+    box(0,H,-1.63+i*.508,w*1.24,.018,.497,i%2?0x884235:0x74353a,6)
   }
   for(let i=0;i<4;i++){
     const z=front+(i+.5)*tread,h=level(i+1)-.067
@@ -178,12 +266,12 @@ export function grandPiano(scene){
         }
       }
       p(s*.238,.155,-.422,.059,1.247,.08,brass)
-      for(let b of [-1,1])p(s*.72,.041,bench+b*.235,.153,.781,.15,ebony)
+      for(let b of [-1,1])p(s*1.174,.041,bench+b*.235,.153,.781,.15,ebony)
     }
     moon(0,H+1.964,-.152,.117,false,0)
-    p(0,.776,bench,1.829,.112,.699,brass)
-    p(0,.884,bench,1.884,.154,.716,velvet)
-    for(let j=-2;j<=2;j++)p(j*.319,1.035,bench,.043,.008,.044,gilt)
+    p(0,.776,bench,2.664,.112,.699,brass)
+    p(0,.884,bench,2.719,.154,.716,velvet)
+    for(let j=-3;j<=3;j++)p(j*.343,1.035,bench,.043,.008,.044,gilt)
     p(0,.132,-.461,.771,.132,.334,ebony)
     for(let i of [-1,0])p(.201*i,.115,-.883,.136,.067,.623,gilt)
   })
@@ -195,10 +283,10 @@ export function grandPiano(scene){
   })
   const pedal=rig.joint(0,6)
   box(0,0,-.307,.13,.058,.694,gilt,pedal)
-  const pose=resident(g,rig,player,[0,0,0,0],0x195771,8,true)
+  const play=performer(g,rig,8,0x195771),assist=performer(g,rig,6,0xa43a55)
   rig.animate((t,sky)=>{
     const time=sky?.recital,active=Number.isFinite(time)
-    const score=active&&time>-.4?keyPose(time):null
+    const score=active&&time>-.4?keyPose(time,true):null
     rig.put(frame,rig.root,X,H,Z,A)
     keys.forEach((node,i)=>{
       const {x,black}=keyboard[i]
@@ -206,25 +294,21 @@ export function grandPiano(scene){
     })
     const angle=.122-.108*(score?.pedal??0)
     rig.put(pedal,frame,.2,.076,-.671,0,angle)
-    const p=entrance(active?time:-entranceDuration)
-    rig.put(player,rig.root,p.x,p.y,p.z,p.yaw,0,0,active?1:0)
-    const hands=[-1,1].map((s,i)=>{
-      const goal=score?.hands[1-i]??[-s*.49,1.845,-.732]
-      // Curl over the end notes instead of reaching through the cheek blocks.
-      const keyX=Math.max(-2.328,Math.min(2.328,-goal[0]))
-      const wrist=goal[1]+.062+.039*smooth((goal[2]+.738)/.126)
-      const reach=seatLine-goal[2]+.034*(1-smooth((goal[2]+.73)/.23))
-      return [mix(s*.433,keyX,p.ready),
-        mix(1.063+.188*p.sit,wrist,p.ready)+.45*sin(PI*p.ready),
-        mix(-.165+s*p.stride*.687-.349*p.sit-.313*p.bow,reach,p.ready)]
-    })
-    const playing=score?Math.max(...score.depth):0
-    pose(active?time:0,hands,{
-      scratch:score?.scratch,
-      feet:p.feet,stride:p.stride,step:.172*p.step,sit:p.sit,pedal:angle*p.sit,
-      rise:.049*Math.abs(p.step)+.10+.027*p.sit+.111*sin(PI*p.sit),lean:.04+.91*p.bow+.29*p.sit+.076*playing,
-      nod:-.083-.816*p.bow-.19*p.sit,look:.081*sin((time||0)*2.2),
-      sway:.047*p.step+.143*p.ready*(hands[0][0]+hands[1][0]),tilt:.061*playing
-    })
+    if(!active){play(0);assist(0);return}
+    const cue=piece.cue??prelude(piece.duet)
+    const p=entrance(time+cue.change)
+    const progress=cue.leave?-time:time+partnerDuration
+    const duet=piece.duet || cue.leave&&time<0
+    const slide=duet?smooth((progress-1.23)/1.44):0
+    p.x-=seat*slide*cos(A)
+    p.z-=seat*slide*sin(A)
+    const wave=cue.join?smooth(progress/.4)*smooth((1.87-progress)/.49):0
+    if(cue.change && time<0)p.ready=smooth((time+.69)/.68)
+    const rest=time>=piece.duration?smooth((sky.encore??1)/.85):0
+    p.ready*=1-rest
+    play(time,p,score,angle,slide,wave,progress)
+    const partner=duet?assistantPath(progress,cue.leave):null
+    if(partner)partner.ready*=cue.leave?0:1-rest
+    assist(time,partner,score,angle)
   })
 }
