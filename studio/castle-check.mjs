@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import {readFileSync,readdirSync} from 'node:fs'
+import {grandEscape} from '../src/escape.js'
+import {readMidi} from '../src/midi.js'
 import {city} from '../src/model.js'
 import {actorBase} from '../src/actors.js'
 import {speakerBase} from '../src/residents.js'
@@ -140,4 +143,25 @@ for(const scene of ['solo','duet','exit','audience'])checkClearance(hall,scene)
 checkClearance(tower,'audience')
 checkClearance(hall)
 checkClearance(tower)
+const library=new URL('../assets/midi/',import.meta.url)
+const files=readdirSync(library,{recursive:true}).filter(p=>p.includes('グランドエスケープ') && p.endsWith('.mid'))
+assert.equal(files.length,3)
+const tested=new Set()
+for(const file of files){
+  const song=score(readMidi(Uint8Array.from(readFileSync(new URL(file,library))).buffer))
+  const escape=grandEscape(song)
+  if(tested.has(escape.id))continue
+  tested.add(escape.id)
+  setPiece({...song,escape})
+  const [first,second]=escape.bars
+  const closed=poses(1,first),open=poses(1,first+(second-first)/32)
+  const gap=(data,index)=>Math.hypot(...[3,7,11].map(k=>data[index+k]-data[index+3*16+k]))/castleScale
+  for(const person of [...tables,...balcony]){
+    const hand=head(person)+16*(person.role===1?5:4)
+    assert(gap(closed,hand)>.14 && gap(closed,hand)<.22)
+    assert(gap(open,hand)>.53)
+  }
+  checkClearance(hall,'clap')
+}
+assert.equal(tested.size,2)
 console.log('Passed: hall, upper gallery, rooftop, office, lighting, character and prop picking, solo, duet, exit, audience, key levers and pedal.')

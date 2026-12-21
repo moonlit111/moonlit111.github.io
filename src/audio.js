@@ -234,6 +234,39 @@ export function mixer(ctx,report){
     voices.clear()
     pedals=gain(bus.piano,1)
   }
+  // Only keep the selected pitch-preserving tempo in decoded memory.
+  // A new pedal bus invalidates even a pending fetch on pause or seek.
+  let vocal
+  async function choir({id,gain:level},when,speed){
+    const out=pedals,name='escape-'+id+'-'+speed*100
+    if(vocal?.name!==name){
+      vocal={name,ready:fetch(url(name)).then(r=>{
+        if(!r.ok)throw Error(name)
+        return r.arrayBuffer()
+      }).then(data=>ctx.decodeAudioData(data))}
+    }
+    let buffer
+    try{buffer=await vocal.ready}
+    catch{
+      if(out===pedals){
+        vocal=undefined
+        report('合唱加载失败，继续钢琴演奏')
+      }
+      return
+    }
+    if(out!==pedals || !on)return
+    const start=Math.max(ctx.currentTime,when),offset=start-when
+    if(offset>=buffer.duration)return
+    const src=ctx.createBufferSource()
+    src.buffer=buffer
+    const envelope=gain(out,0)
+    src.connect(envelope)
+    envelope.gain.setValueAtTime(0,start)
+    envelope.gain.linearRampToValueAtTime(level,start+.025)
+    src.start(start,offset)
+    voices.add(src)
+    src.onended=()=>voices.delete(src)
+  }
   function note(n,when,elapsed,speed=1){
     // Defer distant notes if the longer background queue fills the voice pool.
     if(voices.size>=96)return false
@@ -258,7 +291,7 @@ export function mixer(ctx,report){
     src.onended=()=>voices.delete(src)
     return true
   }
-  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
+  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,choir,silence,performanceActive,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}

@@ -33,8 +33,11 @@ export function songbook(current,select){
   function render(){
     if(!songs)return
     const query=normalize(search.value)
-    const tracks=songs.filter(t=>(!album.value || t.album===album.value) &&
-      normalize(t.title+' '+t.album).includes(query))
+    const tracks=songs.filter(t=>{
+      if(album.value && t.album!==album.value)return false
+      const aliases=t.title.startsWith('グランドエスケープ')?' Grand Escape 逃离地面 天气之子':''
+      return normalize(t.title+' '+t.album+aliases).includes(query)
+    })
     $('book-count').textContent=tracks.length+' 首'
     list.replaceChildren()
     if(!tracks.length)list.textContent='没有找到匹配的曲目'

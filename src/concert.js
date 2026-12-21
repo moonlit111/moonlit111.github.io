@@ -1,5 +1,6 @@
 import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} from './keyboard.js'
 import {readMidi} from './midi.js'
+import {grandEscape} from './escape.js'
 import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
 import {prelude,performancePhase} from './grand.js'
 import {castleRoute,sharesRecital} from './castleMap.js'
@@ -19,8 +20,9 @@ export function concert(enable,redraw,resume){
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
   let cue
   const perform=()=>{
-    const track=slips.checked?liveScore(source):source
-    setPiece(hall?{...track,cue}:track)
+    const escape=grandEscape(source)
+    const track=slips.checked?liveScore(source,Math.random,escape):source
+    setPiece({...track,escape,cue:hall?cue:undefined})
   }
   function controls(){
     const idle=hall&&!loaded
@@ -137,6 +139,10 @@ export function concert(enable,redraw,resume){
     running=true
     if(!audio)return
     audio.performanceActive(true)
+    const {escape}=piece
+    if(escape && position<stageTime(escape.end)){
+      audio.choir(escape,anchor+stageTime(escape.start)/speed,speed)
+    }
     next=after(piece.notes,Math.max(-1,position-5*speed))
     cycle=0
     queue()

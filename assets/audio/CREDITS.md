@@ -1,6 +1,10 @@
 # Academy audio
 
-The source recordings listed here are published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The academy serves its own local encodes. The OpenGameArt links below point to the CC0 mirrors and their individual file listings.
+The seasonal music, ambience, effects and piano samples use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) sources. The OpenGameArt links below point to the CC0 mirrors and their individual file listings.
+
+## Grand Escape choir
+
+The `escape-*.mp3` files use a choral excerpt from the supplied recording 【桐朋祭2024】新海誠オーケストラ, around 20:25–21:04. The voices were isolated using HyperACE v2 and time-aligned to the two MIDI arrangements. Each has five pitch-preserving tempo versions. The CC0 designation above does not cover this recording.
 
 ## Seasonal music
 

@@ -644,7 +644,10 @@ function tick(now){
     if(t>=1)arrival=0
     dirty=true
   }
-  if(showStart!==null && now-showStart>9100)stopFlight()
+  if(showStart!==null && now-showStart>9100){
+    stopFlight()
+    talk.landed(now)
+  }
   if(!ready||(!dirty && ((paused && showStart===null) || $('panel').open)))return
   last=now
   if(!paused)time+=dt
@@ -686,7 +689,8 @@ function tick(now){
   if(room && dirty)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
   dirty=false
   gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
-  if(!flight)talk.update(gpu||cpu,room,view,now,paused,light.encore>4.4?undefined:light.recital)
+  if(!flight)talk.update(gpu||cpu,room,view,now,paused,light.encore>4.4?undefined:light.recital,
+    {local,street,hour:light.hour,season,climate})
   if(castle.current){
     fx.indoor(paused?0:dt)
     return

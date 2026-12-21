@@ -1,0 +1,35 @@
+// The two Grand Escape arrangements share a melody but differ in tempo
+// and octave. Check actual notes so matching local MIDI files work, too.
+const arrangements=[
+  {id:335,count:2653,start:282.63,end:317.86,gain:1.55,
+    bars:[283.48,290.06,296.63,303.20,309.78,316.36],
+    melody:[[76,282.86],[81,283.48],[83,286.56],[81,290.06],[71,296.63],[81,308.34],[81,314.92]]},
+  {id:377,count:1916,start:317.77,end:355.96,gain:.89,
+    bars:[318.69,325.86,333.11,340.18,347.24,354.28],
+    melody:[[64,318.01],[69,318.69],[71,322.08],[69,325.86],[71,333.11],[81,345.71],[81,352.79]]}
+]
+
+export function grandEscape({notes,keys}){
+  return arrangements.find(a=>notes.length===a.count &&
+    a.melody.every(([key,time])=>keys[key-21].some(n=>Math.abs(n.start-time)<.06)))
+}
+
+// Markers every sixteen beats. The last close-up ends on beat 76,
+// leaving the sustained choral echo on its own.
+export function clapBeat({bars},time){
+  for(let i=1;i<bars.length;i++){
+    if(time<bars[i])return 16*(i-1+(time-bars[i-1])/(bars[i]-bars[i-1]))
+  }
+  return 80
+}
+
+// RMS of the isolated voices every 100 ms. Keep breath gaps and the
+// long held note even when rendering silently or seeking mid-phrase.
+const envelopes={
+  335:'0000002322697389642465595214654310000004435895233535677462247534636663115212899474336831562056967210002434497989632656632775388788622104654200237873137799765432688554678772344545797359999965211320000655553102111697744444320112652253899534645345877779999742003634463456663200067535422222210003789673223322222322332222200000010122334333333334433310000000',
+  377:'0000001332279835965345654963135654210000001645589523445266874733378435735664103521299955634289424751178867210000443439989895327557422965389596842200365531002478742168799755422587645377776224353548963699999754101210000564644210211169775333432201216532354899433655425687877999975310066344634455652100067544532333221000178867632222222222322322212200000010012233433333333344333210000000'
+}
+export function syllable({id,start},time){
+  const env=envelopes[id],t=(time-start)*10-.5,i=Math.floor(t)
+  return ((env[i]||0)*(1-t+i)+(env[i+1]||0)*(t-i))/9
+}

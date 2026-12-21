@@ -72,7 +72,7 @@ function arm(g,rig,side,skin,tint,mobile,seated){
     put(id,parent,...a,Math.atan2(dx,-dz),Math.atan2(dy,hypot(dx,dz)))
     stretch(id,2,hypot(dx,dy,dz))
   }
-  return (parent,start,end,lift=0)=>{
+  return (parent,start,end,lift=0,clap=0,twist=0)=>{
     const [x,y,z]=end
     const d=hypot(x-start[0],y-start[1],z-start[2])
     const bend=Math.sqrt(Math.max(.004,.56**2-(d/2)**2))
@@ -82,9 +82,17 @@ function arm(g,rig,side,skin,tint,mobile,seated){
     const reach=mobile?smooth((-z-.72)/.55):0
     // Drop the elbows below the wrist when reaching across the keyboard.
     elbow[1]-=reach*(.104+.054*smooth((1.91-y)/.066))
+    if(clap){
+      elbow[0]=mix(elbow[0],side*.535*cos(twist)+.29*sin(twist),clap)
+      elbow[1]=mix(elbow[1],1.358,clap)
+      elbow[2]=mix(elbow[2],side*.535*sin(twist)-.29*cos(twist),clap)
+    }
     segment(upper,parent,start,elbow)
-    segment(fore,parent,elbow,[x,y+.067*reach,z+.114*reach])
-    put(hand,parent,x,y,z,(1-reach)*Math.atan2(x-elbow[0],elbow[2]-z),mobile?.13*(1-reach):.13)
+    const wrist=clap?[x+clap*(side*.077*cos(twist)-.106*sin(twist)),y-.045*clap,
+      z+clap*(side*.077*sin(twist)+.106*cos(twist))]:[x,y+.067*reach,z+.114*reach]
+    segment(fore,parent,elbow,wrist)
+    const yaw=(1-reach)*Math.atan2(x-elbow[0],elbow[2]-z)
+    put(hand,parent,x,y,z,mix(yaw,twist,clap),.13*(1-reach)*(1-clap),-side*clap*Math.PI/2)
     if(finger){
       const [length=.096,offset=0]=end[3]??[]
       put(finger,hand,offset,0,-.116)
@@ -154,7 +162,9 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
   box(0,.32,.1,.94,.46,.74,hair,head)
   box(0,.68,.018,.82,.16,.68,hair,head)
   box(0,.04,.29,.88,.51,.28,hair,head)
-  box(0,.122,-.372,.125,.035,.038,0xa44851,head)
+  const mouth=['hall','balcony'].includes(rig.zone)&&!mobile?joint():0
+  if(mouth)box(0,-.0175,0,.125,.035,.038,0xa44851,mouth)
+  else box(0,.122,-.372,.125,.035,.038,0xa44851,head)
   box(-.05,.49,-.367,.21,.23,.17,hair,head)
   for(const a of sides){
     box(a*.4,.11,-.18,.105,.52,.33,hair,head)
@@ -201,7 +211,7 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
   const c=cos(yaw),s=sin(yaw)
   const templeSide=role===8?1:-1
   const blinks=sequence(60+role,roll=>({duration:2.16+roll()*3.64,double:roll()<.19}))
-  return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0,feet,stride=0,step=0,sit=0,scratch=0,foot,twist=0}={})=>{
+  return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0,feet,stride=0,step=0,sit=0,scratch=0,foot,twist=0,clap=0,singing=0}={})=>{
     // Recoil, rub the temple twice, then reach back for the missed chord.
     const lift=smooth((scratch-.13)/.24)*smooth((.95-scratch)/.22)
     const rub=sin((scratch-.38)*32)*smooth((scratch-.35)/.09)*smooth((.78-scratch)/.09)
@@ -224,6 +234,10 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
     put(body,base,sway,up,-shift,twist,-lean)
     put(head,body,0,.785,0,look+.047*sin(t*1.13),lean+nod+.027*cos(t*2),tilt+.034*sin(t*1.7))
     put(eyes,head,0,.323,0)
+    if(mouth){
+      put(mouth,head,0,.1395,-.372)
+      stretch(mouth,1,1+2.56*singing)
+    }
     const {item,elapsed}=blinks(time)
     const d=Math.min(Math.abs(elapsed-.31),item.double?Math.abs(elapsed-.59):1)
     stretch(eyes,1,1-.94*Math.max(lift,smooth((.105-d)/.076)))
@@ -237,7 +251,7 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
         const hand=arc(end,temple,lift,.12)
         hand[0]+=templeSide*.85*lift*(1-lift)
         reach(base,start,hand,lift)
-      }else reach(base,start,lift?arc(end,[sides[i]*.42,up+.59,-.76],lift,.08):end)
+      }else reach(base,start,lift?arc(end,[sides[i]*.42,up+.59,-.76],lift,.08):end,0,clap,twist)
     })
   }
 }

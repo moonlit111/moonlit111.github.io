@@ -6,6 +6,7 @@ main,#world,#world canvas{position:absolute;inset:0;width:100%;height:100%;overf
 main{isolation:isolate;user-select:none;-webkit-user-select:none}
 #world{touch-action:none;cursor:grab;background:#201940 var(--sky) center/cover}
 #dialogue{position:absolute;top:0;left:0;pointer-events:none;max-width:min(16em,calc(100% - 20px));padding:6px 11px 7px;font:18px/1.26 var(--pixel);text-align:center;text-wrap:balance;color:#35203a;background:#fff2c7;border:2px solid #f6bd65;border-radius:6px;box-shadow:0 0 0 2px #321931,0 4px 0 2px #1c10257a,inset 0 2px #fffbea}
+#dialogue:before{content:attr(data-speaker);display:block;width:fit-content;margin:0 auto 3px;padding:1px 6px 2px;border-radius:3px;background:#683051;color:#ffe89f;font-size:.84em;line-height:1.04}
 #dialogue:after{content:"";position:absolute;left:var(--tail);bottom:-7px;width:10px;height:10px;background:#fff2c7;border:solid #f6bd65;border-width:0 2px 2px 0;box-shadow:2px 2px #321931;transform:translateX(-50%) rotate(45deg)}
 #dialogue.below:after{top:-7px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
 .flying #dialogue,.travel #dialogue,body:has(#panel[open],#castle-map:not([hidden])) #dialogue{display:none}
