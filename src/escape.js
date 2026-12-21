@@ -14,7 +14,15 @@ export function grandEscape({notes,keys}){
     a.melody.every(([key,time])=>keys[key-21].some(n=>Math.abs(n.start-time)<.06)))
 }
 
-// Markers every sixteen beats. Hands lower after beat 76.
+// Both the pose and the audio use the same sixteen-beat markers.
+export const lastClap=76
+export function clapTimes({bars}){
+  return Array.from({length:lastClap+1},(_,beat)=>{
+    const i=Math.floor(beat/16)
+    return bars[i]+(bars[i+1]-bars[i])*(beat%16)/16
+  })
+}
+
 export function clapBeat({bars},time){
   for(let i=1;i<bars.length;i++){
     if(time<bars[i])return 16*(i-1+(time-bars[i-1])/(bars[i]-bars[i-1]))

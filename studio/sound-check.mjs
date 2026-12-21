@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
-import {grandEscape,clapBeat} from '../src/escape.js'
+import {grandEscape,clapBeat,clapTimes} from '../src/escape.js'
 import {keyboard,keyPose,score,setPiece,demo,liveScore,scoreTime,stageTime} from '../src/keyboard.js'
 import {adjacent} from '../src/songbook.js'
 import {cues} from '../src/cues.js'
@@ -94,11 +94,17 @@ for(const [album,tracks] of Object.entries(albums)){
       assert.equal(claps.id,track.duration)
       assert(claps.start<claps.bars[0] && claps.bars.at(-1)<song.duration)
       assert.equal(clapBeat(claps,claps.bars[1]),16)
+      const beats=clapTimes(claps)
+      assert.equal(beats.length,77)
+      for(const [i,t] of beats.entries()){
+        assert(Math.abs(clapBeat(claps,t)-i)<1e-8)
+        if(i)assert(t-beats[i-1]>.4 && t-beats[i-1]<.46)
+      }
       for(const seed of [0,.16,.37,.45,.56,.63,.95]){
         const performance=liveScore(song,()=>seed,claps)
         assert(performance.slips.every(s=>s.at<claps.start || s.at>claps.bars.at(-1)))
         setPiece(performance)
-        for(const t of claps.bars){
+        for(const t of beats){
           const elapsed=stageTime(t)-stageTime(claps.start)
           assert(Math.abs(elapsed-(t-claps.start))<1e-8)
           assert(Math.abs(scoreTime(stageTime(t))-t)<1e-8)

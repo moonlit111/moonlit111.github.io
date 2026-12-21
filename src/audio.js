@@ -50,7 +50,7 @@ export function mixer(ctx,report){
       return buffer
     }).catch(()=>{
       delete loading[name]
-      report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色'})[name]+'加载失败')
+      report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色',claps:'拍手声'})[name]+'加载失败')
     })
   }
   let on=false,performing=false,sleep,track,retiring,cleanup
@@ -226,13 +226,28 @@ export function mixer(ctx,report){
   // The Kawai samples are spaced non-uniformly. Transpose the nearest one.
   // Limit simultaneous voices even when a file contains enormous chords.
   let pedals=gain(bus.piano,1)
+  let audience=gain(bus.effects,1)
   const voices=new Set()
   function silence(){
-    const old=pedals
-    fade(old,0,.015)
+    fade(pedals,0,.015)
+    fade(audience,0,.008)
     for(const node of voices)node.stop(ctx.currentTime+.085)
     voices.clear()
     pedals=gain(bus.piano,1)
+    audience=gain(bus.effects,1)
+  }
+  function clap(beat,when){
+    if(!on || !banks.claps)return
+    const variants=samples.claps
+    const [offset,length]=variants[(beat*3+Math.floor(beat/8))%variants.length]
+    const src=ctx.createBufferSource()
+    src.buffer=banks.claps
+    src.playbackRate.value=1+.032*Math.sin(beat*2.31)
+    const strength=(beat%4===0?.43:.35)+.032*Math.sin(beat*1.43)
+    src.connect(gain(audience,strength))
+    src.start(when,offset,length)
+    voices.add(src)
+    src.onended=()=>voices.delete(src)
   }
   function note(n,when,elapsed,speed=1){
     // Defer distant notes if the longer background queue fills the voice pool.
@@ -258,7 +273,7 @@ export function mixer(ctx,report){
     src.onended=()=>voices.delete(src)
     return true
   }
-  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
+  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,clap,silence,performanceActive,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}
