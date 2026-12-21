@@ -3,7 +3,7 @@ import {city} from '../src/model.js'
 import {projects} from '../src/pages.js'
 import {cast} from '../src/voices.js'
 import {dialogue,identity} from '../src/dialogue.js'
-import {exchanges,hours,moments,remarks,skies} from '../src/chatter.js'
+import {exchanges,hours,moments,remarks,skies,invitations,visitorLines,seasons} from '../src/chatter.js'
 import {pickBase} from '../src/actors.js'
 import {demo,setPiece} from '../src/keyboard.js'
 import {prelude} from '../src/grand.js'
@@ -67,6 +67,12 @@ assert.equal(el.dataset.speaker,cast.stage[0][0])
 talk.update(scene,'hall',view,1800,false,-6)
 assert.equal(el.dataset.speaker,cast.stage[1][0])
 talk.reset()
+const lines=[...Object.values(cast).flat().flatMap(row=>row.slice(1)),
+  ...[exchanges,hours,moments,remarks,skies,invitations,visitorLines,seasons].flatMap(pool=>Object.values(pool).flat(2))]
+assert.equal(new Set(lines).size,lines.length)
+assert(lines.every(text=>typeof text==='string' && text.trim() && text.length<=22))
+assert(invitations.every(pair=>pair.length===2 && pair.every(line=>line.length<=12)))
+for(const text of [...moments.beads,...moments.done])assert.equal(text.split('{name}').length,2)
 for(const [zone,scripts] of Object.entries(exchanges)){
   assert(remarks[zone].length>=8)
   assert(scripts.every(lines=>[2,4].includes(lines.length)&&lines.every(Boolean)))
