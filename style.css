@@ -296,7 +296,7 @@ header{z-index:3}
 #instrument{container-type:inline-size;padding:8px 0 14px;margin-bottom:14px;border-bottom:1px solid #765751;line-height:1.55}
 #instrument.over{outline:2px dashed #ffdd93}
 .score-tools,.score-options,.score-options label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.score-tools[hidden],.score-tools [hidden],#recital-view[hidden]{display:none}
+.score-tools[hidden],.score-tools [hidden],.recital-camera[hidden]{display:none}
 .score-tools button,#instrument select,#songbook select,#song-search{min-height:32px;border:1px solid #ad7a57;color:#ffe7a7;background:#342441;padding:2px 8px;font:16px/1.35 var(--pixel)}
 #instrument select,#songbook select{cursor:pointer;padding:2px 4px;max-width:100%}
 #open-scores,#piano-play{background:#713e53;border-color:#ffc463;color:#fff4d5}
@@ -411,8 +411,8 @@ header{z-index:3}
 #recital-close{position:absolute;right:8px;top:7px}
 #recital #score-name{max-width:100%}
 #recital #midi-notice{display:block;color:#f0d7c1;font-size:14px}
-#recital-view{float:right;padding:2px 6px;margin-left:6px;color:#ffdd93;font:14px var(--pixel);border:1px solid #aa7758}
-#recital-view:hover{background:#634973}
+.recital-camera{float:right;padding:2px 6px;margin-left:6px;color:#ffdd93;font:14px var(--pixel);border:1px solid #aa7758}
+.recital-camera:hover,.recital-camera[aria-pressed=true]{background:#634973}
 .castle #message{pointer-events:none}
 @media(max-width:1010px),(max-height:560px){
   #castle-actions button{padding:8px 7px;font-size:16px}

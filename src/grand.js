@@ -1,3 +1,4 @@
+import {grandAction} from './grandAction.js'
 import {keyboard,keyPose,piece} from './keyboard.js'
 import {resident,mix,smooth} from './residents.js'
 
@@ -171,6 +172,15 @@ export function grandPiano(scene){
     light(s*2.893,3.469,-3.454,5.309,0xffbf6b,.64)
   }
   light(.193,4.917,-.864,6.534,0xffcf92,.459)
+  const keys=keyboard.map(({black:sharp})=>{
+    const node=rig.joint(0,6)
+    if(sharp)box(0,0,-.196,.059,.128,.42,black,node)
+    else box(0,0,-.366,.089,.129,.73,milk,node)
+    return node
+  })
+  const pedal=rig.joint(0,6)
+  box(0,0,-.307,.13,.058,.694,gilt,pedal)
+  let action
   local(X,Z,A,()=>{
     const p=(x,y,z,w,h,d,c,m=0)=>box(x,H+y,z,w,h,d,c,m)
     // The longer bass strings follow the straight spine. The treble rim
@@ -195,54 +205,64 @@ export function grandPiano(scene){
         }
       }
     }
-    board(1.378,0,.617,ebony,0xad6134,.518)
-    for(let i=0;i<rim.length-1;i++){
-      const [a,b]=rim[i],[u,v]=rim[i+1]
-      for(let j=0;j<6;j++){
-        const x=mix(a,u,j/6),z=mix(b,v,j/6)
-        p(x,2.036,z*.5,.014,.019,z-.14,j%3?gilt:milk)
+    board(1.378,0,.312,ebony,0x844136,.25)
+    action=grandAction(scene,frame,H,outline,keys)
+    // Lift off the lid, prop and music desk together for inspection.
+    scene.move(0,0,0,()=>{
+      board(2.233,.443,.108,black,polish,.038)
+      // Brass marquetry follows the tilted lid, with the same motif as the floor.
+      const marquetry=(u,v)=>{
+        const x=-1.082+u,z=1.876+v
+        return [x,H+2.354+(x+2.69)*.443,z]
       }
-    }
-    for(let x of [-2.394,-1.312,-.482,.881,2.338]){
-      const depth=x<-.9?4.03:x<0?3.49:x<2?1.993:1.464
-      p(x,2.058,depth/2,.096,.092,depth,brass)
-    }
-    board(2.233,.443,.108,black,polish,.038)
-    // Brass marquetry follows the tilted lid, with the same motif as the floor.
-    const marquetry=(u,v)=>{
-      const x=-1.082+u,z=1.876+v
-      return [x,H+2.354+(x+2.69)*.443,z]
-    }
-    const crest=(a,r)=>marquetry(sin(a)*r,cos(a)*r)
-    for(let j=0;j<48;j++){
-      const a=j*PI/24,b=a+PI/24
-      for(const r of [.754,.678])face([crest(a,r),crest(b,r),crest(b,r-.023),crest(a,r-.023)],gilt)
-      if(j%6===0)face([crest(a-.043,.712),crest(a,.902),crest(a+.043,.712),crest(a,.539)],brass)
-    }
-    const crescent=(j,k)=>{
-      const a=PI*(j/24-.5)
-      return marquetry(cos(a)*(k?.207:.537)-.234,.419*sin(a))
-    }
-    for(let j=0;j<24;j++)face([crescent(j,0),crescent(j+1,0),crescent(j+1,1),crescent(j,1)],gilt)
-    for(let j=0;j<8;j++){
-      const tip=i=>marquetry(-.282+sin(i*PI/4)*(i%2?.052:.177),cos(i*PI/4)*(i%2?.052:.177))
-      face([marquetry(-.282,0),tip(j),tip(j+1)],gilt)
-    }
-    for(let j=0;j<4;j++)p(-2.713,2.006,.454+j*.866,.103,.258,.246,brass)
-    // A solid prop stays attached at both hinge sockets from every angle.
-    const tip=(a,h)=>[1.975-.724*h+.049*cos(a),H+2.022+1.97*h,1.239+.049*sin(a)]
-    for(let i=0;i<8;i++){
-      const a=i*PI/4,b=a+PI/4
-      face([tip(a,0),tip(a,1),tip(b,1),tip(b,0)],gilt,.79+.23*sin(a))
-    }
-    for(const h of [0,1]){
-      const [x,y,z]=tip(0,h)
-      cylinder(x-.049,y-.054,z,.108,.103,brass)
-    }
+      const crest=(a,r)=>marquetry(sin(a)*r,cos(a)*r)
+      for(let j=0;j<48;j++){
+        const a=j*PI/24,b=a+PI/24
+        for(const r of [.754,.678])face([crest(a,r),crest(b,r),crest(b,r-.023),crest(a,r-.023)],gilt)
+        if(j%6===0)face([crest(a-.043,.712),crest(a,.902),crest(a+.043,.712),crest(a,.539)],brass)
+      }
+      const crescent=(j,k)=>{
+        const a=PI*(j/24-.5)
+        return marquetry(cos(a)*(k?.207:.537)-.234,.419*sin(a))
+      }
+      for(let j=0;j<24;j++)face([crescent(j,0),crescent(j+1,0),crescent(j+1,1),crescent(j,1)],gilt)
+      for(let j=0;j<8;j++){
+        const tip=i=>marquetry(-.282+sin(i*PI/4)*(i%2?.052:.177),cos(i*PI/4)*(i%2?.052:.177))
+        face([marquetry(-.282,0),tip(j),tip(j+1)],gilt)
+      }
+      for(let j=0;j<4;j++)p(-2.713,2.006,.454+j*.866,.103,.258,.246,brass)
+      // A solid prop stays attached at both hinge sockets from every angle.
+      const tip=(a,h)=>[2.479-1.228*h+.049*cos(a),H+2.166+1.826*h,1.239+.049*sin(a)]
+      for(let i=0;i<8;i++){
+        const a=i*PI/4,b=a+PI/4
+        face([tip(a,0),tip(a,1),tip(b,1),tip(b,0)],gilt,.79+.23*sin(a))
+      }
+      for(const h of [0,1]){
+        const [x,y,z]=tip(0,h)
+        cylinder(x-.049,y-.054,z,.108,.103,brass)
+      }
+      p(0,1.824,-.025,5.313,.296,.198,ebony)
+      p(0,1.774,-.139,4.939,.035,.054,red)
+      p(0,1.986,.017,2.49,.093,.297,black)
+      p(0,2.021,-.11,2.381,.973,.059,ebony)
+      for(let s of [-1,1]){
+        const x=s*.539
+        p(x,2.056,-.156,1.041,.881,.033,milk)
+        for(let j=0;j<2;j++){
+          const y=H+2.233+.356*j
+          for(let i=0;i<5;i++)wall(x,y+i*.052,-.18,.897,.013,edge)
+          for(let i=0;i<6;i++){
+            const u=x-.348+i*.124,v=y+.024*Math.floor(rand()*8)
+            wall(u,v,-.19,.057,.046,black)
+            wall(u+.024,v,-.201,.013,.113,black)
+          }
+        }
+      }
+      moon(0,H+1.964,-.152,.117,false,0)
+    },(_,sky)=>sky?.insidePiano?[0,0,0,0,0,0,0]:[])
     p(0,1.422,-.468,5.409,.188,.944,black)
     p(0,1.54,-.914,5.41,.046,.065,brass)
-    p(0,1.694,-.025,5.313,.426,.198,ebony)
-    p(0,1.774,-.139,4.939,.035,.054,red)
+    p(0,1.61,-.079,5.313,.08,.11,ebony)
     for(let s of [-1,1])p(s*2.584,1.603,-.468,.224,.327,.951,ebony)
     for(const [x,z] of [[-2.456,-.496],[2.456,-.496],[-1.71,3.797]]){
       cone(x,H+.146,z,.102,1.257,.187,ebony,8)
@@ -251,38 +271,16 @@ export function grandPiano(scene){
       cylinder(x,H+1.101,z,.195,.082,gilt)
       p(x,.018,z,.13,.102,.194,black)
     }
-    p(0,1.986,.017,2.49,.093,.297,black)
-    p(0,2.021,-.11,2.381,.973,.059,ebony)
     for(let s of [-1,1]){
-      const x=s*.539
-      p(x,2.056,-.156,1.041,.881,.033,milk)
-      for(let j=0;j<2;j++){
-        const y=H+2.233+.356*j
-        for(let i=0;i<5;i++)wall(x,y+i*.052,-.18,.897,.013,edge)
-        for(let i=0;i<6;i++){
-          const u=x-.348+i*.124,v=y+.024*Math.floor(rand()*8)
-          wall(u,v,-.19,.057,.046,black)
-          wall(u+.024,v,-.201,.013,.113,black)
-        }
-      }
       p(s*.238,.155,-.422,.059,1.247,.08,brass)
       for(let b of [-1,1])p(s*1.174,.041,bench+b*.235,.153,.781,.15,ebony)
     }
-    moon(0,H+1.964,-.152,.117,false,0)
     p(0,.776,bench,2.664,.112,.699,brass)
     p(0,.884,bench,2.719,.154,.716,velvet)
     for(let j=-3;j<=3;j++)p(j*.343,1.035,bench,.043,.008,.044,gilt)
     p(0,.132,-.461,.771,.132,.334,ebony)
     for(let i of [-1,0])p(.201*i,.115,-.883,.136,.067,.623,gilt)
   })
-  const keys=keyboard.map(({black:sharp})=>{
-    const node=rig.joint(0,6)
-    if(sharp)box(0,0,-.196,.059,.128,.42,black,node)
-    else box(0,0,-.366,.089,.129,.73,milk,node)
-    return node
-  })
-  const pedal=rig.joint(0,6)
-  box(0,0,-.307,.13,.058,.694,gilt,pedal)
   const play=performer(g,rig,8,0x195771),assist=performer(g,rig,6,0xa43a55)
   rig.animate((t,sky)=>{
     const time=sky?.recital,active=Number.isFinite(time)
@@ -292,6 +290,7 @@ export function grandPiano(scene){
       const {x,black}=keyboard[i]
       rig.put(node,frame,x,black?1.74:1.61,-.134,0,-(score?.depth[i]??0)*(black?.146:.095))
     })
+    action(score)
     const angle=.122-.108*(score?.pedal??0)
     rig.put(pedal,frame,.2,.076,-.671,0,angle)
     if(!active){play(0);assist(0);return}

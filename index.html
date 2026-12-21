@@ -11,7 +11,7 @@
     // Pages gives all files in one deployment the same Last-Modified date.
     // Relative imports do not inherit their parent's query string.
     const build=Math.floor(Date.parse(document.lastModified)/1000)
-    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects flight gomoku grand greatHall ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers voices weather workshops'
+    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects flight gomoku grand grandAction greatHall ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers voices weather workshops'
     const imports={}
     for(const path of [...modules.split(' ').map(m=>'./src/'+m+'.js'),'./assets/spells.js']){
       imports[path]=path+'?v='+build
@@ -111,7 +111,8 @@
         </select></label>
         <label title="弹错时会停下来挠挠头，再继续演奏"><input type="checkbox" id="piano-slips" checked>偶尔弹错</label>
       </div>
-      <button id="recital-view" hidden>看全场</button>
+      <button id="recital-view" class="recital-camera" hidden>看全场</button>
+      <button id="inside-piano" class="recital-camera" hidden>看内部</button>
       <small id="midi-notice" role="status">可拖入 .mid 文件，仅在本机播放</small>
       <details id="score-review" hidden>
         <summary>乐曲赏析</summary>

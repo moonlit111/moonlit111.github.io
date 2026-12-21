@@ -55,7 +55,9 @@ export function checkClearance({mesh,actors},scene='room'){
   assert(fixed.length>30)
   const cue=prelude(duet,depart?true:undefined)
   if(stage){
-    assert.equal(levers.length,89)
+    // Keys and pedal extend towards the player. Also check the smaller
+    // boxes on their tails, the hammers, the dampers and the music desk.
+    assert.equal(levers.filter(({corners})=>corners[0][1]===0 && corners[0][2]<-.4).length,89)
     // End notes, adjacent notes around middle C, black keys and sustain.
     const pattern=[21,108,59,60,106,38,64,56,30,44,79,25,57]
     const notes=Array.from({length:72},(_,i)=>({
@@ -79,12 +81,20 @@ export function checkClearance({mesh,actors},scene='room'){
     const t=stage?frame/60:audience?frame*.11:frame*.61
     const recital=stage?t-cue.duration:audience?t-3.65:undefined
     const data=actors.update(t,{hour:18,recital,encore:t-cue.duration-10.9})
-    const obstacles=levers.map(({joint,corners})=>solid(corners.map(p=>transform(data,joint,p)),tolerance))
+    // Restrict each vertex to moving parts at the same height. Most of
+    // the new action lies in a narrow band well above the keys.
+    const obstacles=[]
+    for(const {joint,corners} of levers){
+      const o=solid(corners.map(p=>transform(data,joint,p)),tolerance)
+      const lo=Math.floor((o.center[1]-o.extent[1])*8)
+      const hi=Math.floor((o.center[1]+o.extent[1])*8)
+      for(let i=lo;i<=hi;i++)(obstacles[i]??=[]).push(o)
+    }
     for(const {person,vertices,head,nearby} of cast){
       if(!data[head]&&!data[head+1]&&!data[head+2])continue
       for(const [j,x,y,z] of vertices){
         const p=[row(data,j,x,y,z),row(data,j+4,x,y,z),row(data,j+8,x,y,z)]
-        const hit=nearby.find(o=>o.contains(p))||obstacles.find(o=>o.contains(p))
+        const hit=nearby.find(o=>o.contains(p))||obstacles[Math.floor(p[1]*8)]?.find(o=>o.contains(p))
         if(hit)assert.fail(scene+' '+person.zone+' #'+person.id+' joint '+(j-head)/16+' at '+t+'s inside box at '+hit.center)
       }
     }

@@ -65,7 +65,7 @@ void main(){
     p=transformJoint(j,point);
     vec2 meta=texelFetch(poses,ivec2(3,j),0).xy;
     houseId=int(meta.x);
-    kind=meta.y==2.?2:48;
+    kind=meta.y==0.?48:int(meta.y);
   }
 #endif
   gl_Position=project(p);

@@ -157,9 +157,11 @@ const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
 export function keyPose(t,four=false){
   if(piece.loop)t%=piece.duration
   let pedal=0
-  const depth=piece.keys.map(list=>{
+  const strikes=[]
+  const depth=piece.keys.map((list,i)=>{
     const n=list[after(list,t)-1]
     if(!n || t>n.end+.1)return 0
+    strikes[i]=n
     if(n.end>n.up+.06)pedal=Math.max(pedal,ease((t-n.start)/.09)*ease((n.end+.07-t)/.11))
     return ease((t-n.start+.029)/.039)*ease((n.up+.063-t)/.072)
   })
@@ -195,5 +197,5 @@ export function keyPose(t,four=false){
       for(let k=j;k<=i;k++)hands[k][0]+=shift
     }
   }
-  return {depth,hands,pedal,scratch:stumble(t)}
+  return {depth,hands,pedal,strikes,t,scratch:stumble(t)}
 }

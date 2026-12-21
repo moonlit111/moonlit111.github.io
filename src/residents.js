@@ -28,9 +28,9 @@ export function roomRig(scale,offset){
   }
   const root=joint()
   const put=(...args)=>place(data,...args)
-  function stretch(node,axis,length){
+  function stretch(node,axis,length,skewX=0){
     const i=(node-actorBase)*16+axis
-    for(let k=i;k<i+12;k+=4)data[k]*=length
+    for(let k=i;k<i+12;k+=4)data[k]=data[k]*length+data[k-axis]*skewX
   }
   function frame(x,z,yaw=0){
     const node=joint()

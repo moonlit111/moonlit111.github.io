@@ -158,9 +158,15 @@ let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
 let castlePan=null,follow=null,lastScore
-const concertView=$('recital-view')
-function manualCamera(){
+const concertView=$('recital-view'),insideView=$('inside-piano')
+let insidePiano=false
+function manualCamera(inspect=false){
   castlePan=follow=null;arrival=0
+  if(insidePiano!==inspect){
+    insidePiano=inspect
+    insideView.setAttribute('aria-pressed',inspect)
+    insideView.textContent=inspect?'看琴台':'看内部'
+  }
   if(concertView.getAttribute('aria-pressed')==='true'){
     concertView.setAttribute('aria-pressed','false')
     concertView.textContent='看全场'
@@ -168,20 +174,42 @@ function manualCamera(){
 }
 const duetView=[-.25,.605,10.4,2.4,1.1,-2.61,7.83]
 const soloView=[-.09,.575,11.75,2.626,.135,-2.271,8.8]
-concertView.onclick=()=>{
-  const wide=concertView.getAttribute('aria-pressed')!=='true'
-  manualCamera()
+function pianoInterior(){
+  // Leave room for the score panel beside the bass strings, or above
+  // them on a phone. Convert CSS pixels to the current render resolution.
+  const panel=$('recital').getBoundingClientRect()
+  const params=[-.973,.843,6.23,2.85,-.77,-.87,5.86]
+  if(w<h){
+    const scale=h/world.clientHeight
+    const top=Math.min(.47*h,Math.max(320,panel.bottom)*scale)
+    const bottom=$('castle-actions').getBoundingClientRect().top*scale || h
+    const target=castleView(params,w,Math.max(h*.3,bottom-top)*1.2,base)
+    target.focus[1]+=(top+bottom-h)/2/(target.zoom*base*Math.cos(target.tilt))
+    return target
+  }
+  const left=Math.min(w*.39,panel.right*w/world.clientWidth)
+  const right=left*.22
+  const target=castleView(params,w-left-right,h,base)
+  const shift=(left-right)/2/(target.zoom*base)
+  target.focus[0]-=Math.cos(target.yaw)*shift
+  target.focus[2]+=Math.sin(target.yaw)*shift
+  return target
+}
+function pianoCamera(wide,inspect){
+  manualCamera(inspect)
   const target=wide?[-.027,.371,55.8,5.78,0,.62,33]:piece.duet?duetView:soloView
-  castlePan={from:state,to:castleView(target,w,h,base),start:performance.now()}
+  castlePan={from:state,to:inspect?pianoInterior():castleView(target,w,h,base),start:performance.now()}
   if(wide){
     concertView.setAttribute('aria-pressed','true')
     concertView.textContent='看琴台'
   }
   dirty=true
 }
+concertView.onclick=()=>pianoCamera(concertView.getAttribute('aria-pressed')!=='true',false)
+insideView.onclick=()=>pianoCamera(false,!insidePiano)
 function hallCamera(now,score){
   // Both the bow and the dolly use the transport clock, including pauses.
-  if(inHall(room)&&score<0 && (lastScore===undefined||score<lastScore-.08)){
+  if(!insidePiano&&inHall(room)&&score<0 && (lastScore===undefined||score<lastScore-.08)){
     manualCamera()
     follow=state
   }
@@ -454,7 +482,7 @@ $('reset').onclick=reset
 function zoom(factor,from=state.zoom){
   if(flight)return
   dissolve?.remove();dissolve=null
-  manualCamera()
+  manualCamera(insidePiano)
   const min=inHall(room)?castleView('hall',w,h,base).zoom*.55
     :inTower(room)?castleView('tower',w,h,base).zoom*.71
     :room?roomView().zoom*.55:.22
@@ -465,7 +493,7 @@ $('near').onclick=()=>zoom(1.3)
 $('far').onclick=()=>zoom(1/1.3)
 function move(x,y,pan,from=state.focus){
   if(flight)return
-  manualCamera()
+  manualCamera(insidePiano)
   if(pan){
     if(!view)return
     const unit=state.zoom*base,limits=[60,43,59]
@@ -680,6 +708,7 @@ function tick(now){
   if(boards[room])describeBoard(local)
   const scoreTime=sound.frame(sharesRecital(room)?'hall':room,local,null,streetLight,light,climate,view,paused || $('panel').open)
   if(sharesRecital(room))hallCamera(now,light.recital)
+  if(insidePiano)light.insidePiano=true
   if(room==='piano')light.recital=scoreTime
   const sceneTime=local
   if(cpu && (dirty || now-lastCpu>(room?66:850))){

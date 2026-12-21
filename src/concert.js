@@ -29,6 +29,7 @@ export function concert(enable,redraw,resume){
     review.querySelector('p').textContent=selection?.track.review??''
     if(!selection)review.open=false
     $('recital-view').hidden=!hall||idle
+    $('inside-piano').hidden=!hall
     $('transport').hidden=play.hidden=seek.parentElement.hidden=idle
     restore.hidden=hall||source===demo
     prev.hidden=forward.hidden=!selection || selection.tracks.length===1

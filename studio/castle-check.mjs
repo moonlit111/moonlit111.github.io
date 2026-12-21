@@ -60,20 +60,58 @@ const office=city(2,'office')
 assert(office.mesh.length<hall.mesh.length*.25)
 assert(office.actors.update(0,{hour:10},[0,0,0,0]).every(Number.isFinite))
 
-// Isolate key levers and pedal from the moving inhabitants of the hall.
+// The whole instrument stays clickable, including its exposed action.
 const instrument=[]
 for(let i=0;i<idle.length;i+=16)if(idle[i+12]===6)instrument.push(i)
-assert.equal(instrument.length,89)
-const moved=t=>{
-  const data=poses(12,t)
+const remaining=instrument.slice()
+const row=count=>remaining.splice(0,count)
+const keys=row(88),[pedal]=row(1),hammers=row(88),wires=row(88)
+const dampers=row(68),cover=remaining
+assert.equal(cover.length,2)
+const moved=(t,insidePiano=false)=>{
+  const data=hall.actors.update(12,{hour:18,recital:t,insidePiano})
   assert(data.every(Number.isFinite))
-  return instrument.filter(i=>data[i+6]!==idle[i+6])
+  return instrument.filter(i=>data.subarray(i,i+12).some((v,k)=>v!==idle[i+k]))
 }
-setPiece(score([{key:60,start:0,up:.3,end:.9,velocity:.8}]))
+const sustained=score([{key:60,start:0,up:.3,end:.9,velocity:.8}])
+setPiece(sustained)
 for(const t of [undefined,-entranceDuration,-4.9,-1,-.06])assert.deepEqual(moved(t),[])
-assert.deepEqual(moved(.16),[instrument[60-21],instrument.at(-1)])
-assert.deepEqual(moved(.64),[instrument.at(-1)])
+assert.deepEqual(moved(undefined,true),cover)
+const middle=60-21
+assert.deepEqual(moved(.16),[keys[middle],pedal,hammers[middle],wires[middle],...dampers])
+assert.deepEqual(moved(.64),[pedal,wires[middle],...dampers])
 assert.deepEqual(moved(1.6),[])
+// A repeated note starts a new wave with the new velocity. The same
+// score position must yield the same bend regardless of wall time.
+setPiece(score([.25,.75].map((velocity,i)=>({key:60,start:i*.25,up:i*.25+.2,end:i*.25+.2,velocity}))))
+const amplitude=(time,t)=>poses(time,t)[wires[middle]+5]
+const soft=amplitude(1,.03),loud=amplitude(2,.28)
+assert(soft>0 && Math.abs(loud/soft-3)<.001)
+assert.equal(amplitude(6,.03),soft)
+
+// Measure each felt crown on the mesh against its corresponding wire plane.
+const crowns=new Map(hammers.map(j=>[j,[]]))
+for(let k=0;k<hall.mesh.length;k+=7){
+  const joint=(hall.mesh[k+6]-actorBase)*16
+  crowns.get(joint)?.push(hall.mesh.subarray(k,k+3))
+}
+// One stroke per key. Only its own hammer, course and (below the top
+// register) damper may move. Check rebound, release and a backward seek.
+setPiece(score(keyboard.map(({key},i)=>({key,start:i,up:i+.3,end:i+.3,velocity:.8}))))
+for(const [i,key] of keys.entries()){
+  const active=[key,hammers[i],wires[i]]
+  if(dampers[i])active.push(dampers[i])
+  assert.deepEqual(moved(i+.03),active)
+  const hit=poses(5,i+.01),held=poses(18,i+.17)
+  const h=hammers[i]
+  assert(hit[h+6]>held[h+6] && held[h+6]>0)
+  const highest=Math.max(...crowns.get(h).map(([x,y,z])=>hit[h+4]*x+hit[h+5]*y+hit[h+6]*z+hit[h+7]))
+  assert(Math.abs(highest-hit[wires[i]+7])<.00001,'hammer contact for '+keyboard[i].key)
+  assert.equal(hit[key+6],held[key+6])
+  assert.deepEqual(moved(i+.45),[])
+  assert.deepEqual(moved(i+.03,true),[...active,...cover])
+}
+setPiece(sustained)
 const arrive=t=>entrance(t-entranceDuration)
 assert(arrive(3).z>arrive(1).z && arrive(3).y>arrive(1).y)
 assert.equal(arrive(4.9).bow,1)
@@ -140,4 +178,4 @@ for(const scene of ['solo','duet','exit','audience'])checkClearance(hall,scene)
 checkClearance(tower,'audience')
 checkClearance(hall)
 checkClearance(tower)
-console.log('Passed: hall, upper gallery, rooftop, office, lighting, character and prop picking, solo, duet, exit, audience, key levers and pedal.')
+console.log('Passed: hall, upper gallery, rooftop, office, lighting, character and prop picking, solo, duet, exit, audience, 88 keys and hammers, strings, dampers and pedal.')

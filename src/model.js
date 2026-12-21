@@ -443,8 +443,8 @@ export function city(season,room=null,ride=null) {
     if(cursor>vertices.length)throw Error("Ride capacity exceeded")
     return {mesh:vertices.subarray(0,cursor)}
   }
-  // A prop can use all the static building blocks, then become one or two
-  // rigid joints (solid and emissive) around its pivot in room coordinates.
+  // Give a moving prop separate joints for solid, emissive and lacquered
+  // surfaces around its pivot in room coordinates.
   function interactive(id,draw){
     const saved=building
     building=id
@@ -458,7 +458,7 @@ export function city(season,room=null,ride=null) {
     for(let i=start;i<cursor;i+=7){
       const m=vertices[i+6]
       if(m>=actorBase)continue
-      const kind=m%100===2?2:0
+      const kind=m%100===2 || m%100===49?m%100:0
       nodes[kind]??=rig.joint(kind,Math.floor(m/100))
       const u=vertices[i]/scale,v=vertices[i+2]/scale-3.25
       if(bay){
