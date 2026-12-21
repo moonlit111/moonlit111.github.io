@@ -1,4 +1,4 @@
-import {pennant,windowTrim,tea,quilt,planetarium,plumScrolls,sunDust,sconce} from './interiors.js'
+import {pennant,windowTrim,tea,quilt,planetarium,plumScrolls,sunDust,sconce,orrery,musicCase,writingSet} from './interiors.js'
 import {roomRig} from './residents.js'
 import {chessTable} from './gomoku.js'
 import {arcade,pinball} from './pinball.js'
@@ -48,7 +48,7 @@ export function makeRoom(id,g,scale,offset){
     for(let i=0;i<7;i++)box(x,y,z+d*((i+.5)/7-.5),w,.045,d/7-.009,i%2?maple:0xb46a3c)
     for(const a of [-1,1])for(const b of [-1,1]){
       const u=x+a*(w/2-.22),v=z+b*(d/2-.23)
-      box(u,.06,v,.17,y-.16,.19,trim)
+      box(u,.017,v,.17,y-.117,.19,trim)
       for(const h of [.11,y-.34])box(u,h,v,.21,.08,.23,brass)
     }
   }
@@ -202,7 +202,8 @@ export function makeRoom(id,g,scale,offset){
   cone(-2.98,3.53,2.28,.087,.273,.047,gold,6)
   for(let i=0;i<6;i++)box(-2.98+.322*cos(i*PI/3),4.336,2.28+.322*sin(i*PI/3),.105,.105,.105,brass)
   const top=cabinet(-3.64,3.68,1.18,1,2)
-  lamp(-3.62,top,3.66)
+  if(id==='harmony' || id==='deskmate' || id==='gomoku')writingSet(g,cylinder,-3.62,top,3.66)
+  else orrery(g,rig,cylinder,-3.62,top,3.66,accent)
 
   // Book shelves, sleeping alcoves and personal belongings in the wider bays.
   if(width>=11.5){
@@ -224,7 +225,22 @@ export function makeRoom(id,g,scale,offset){
       pennant(g,x,4.915,6.657,1.526,index,accent)
       quilt(g,x,accent)
     }
-    if(id!=='pinball')plant(x,.03,.45,1.06)
+    if(id==='aegis')plant(x,.025,.885,.856)
+    if(id==='harmony')plant(x,.025,2.638,.914)
+    if(id==='piano'){
+      // A low travelling case leaves access to both the bench and the bed.
+      box(x,.02,.511,1.798,.766,1.014,0x6d3437,6)
+      box(x,.786,.511,1.831,.156,1.054,trim,6)
+      for(const a of [-1,1]){
+        box(x+a*.57,.031,.511,.12,.868,1.046,edge)
+        box(x+a*.57,.896,.511,.12,.053,1.063,brass)
+        wall(x+a*.57,.528,-.022,.177,.163,gold)
+      }
+      for(const h of [.12,.676])box(x,h,-.024,1.802,.036,.034,brass)
+      box(x,.57,-.066,.256,.196,.1,gold)
+      box(x,.636,-.127,.059,.084,.032,edge)
+      sheets(x-.368,.953,.6,2)
+    }
   }
   if(depth>8){
     const y=cabinet(-2.87,front+.93,2.44,2,2)
@@ -288,12 +304,20 @@ export function makeRoom(id,g,scale,offset){
         for(let y of [.08,1.35])box(a*2.59,y,-.47,.29,.12,.38,brass)
       }
       box(0,1.45,-.48,5.34,.16,.89,ebony)
+      musicCase(g)
       pianoKeys(g,rig,accent)
       box(0,2.01,-.21,2.4,.11,.44,ebony)
       for(let i of [-1,1]){
         box(i*.54,2.1,-.19,1.07,1.04,.05,milk)
-        for(let j=0;j<10;j++)wall(i*.54,2.25+j*.076,-.22,.84,.013,oak)
-        for(let j=0;j<22;j++)wall(i*.54+(rand()-.5)*.76,2.25+Math.floor(rand()*10)*.076,-.225,.059,.045,dark)
+        for(let j=0;j<2;j++){
+          const base=2.225+.406*j
+          for(let k=0;k<5;k++)wall(i*.54,base+k*.059,-.22,.91,.012,oak)
+          for(let k=0;k<7;k++){
+            const x=i*.54-.36+.112*k,y=base+.031*Math.floor(rand()*7)
+            wall(x,y,-.225,.059,.045,dark)
+            wall(x+.024,y,-.228,.015,.15,dark)
+          }
+        }
       }
       lamp(-1.96,3.64,.52)
       plant(2,3.64,.58,.67)
@@ -319,8 +343,10 @@ export function makeRoom(id,g,scale,offset){
       wall(x,py+.265,5.668,.089,.031,0xd43236)
     }
     beadWorkshop(g,rig,table,stool,cylinder,accent)
+    g.light(-.16,2.845,2.695,3.438,0xffce98,.418)
   }else if(id==='gomoku'){
     chessTable(g,rig,table,local)
+    g.light(.48,2.213,3.374,3.793,0xffac55,.478)
     plumScrolls(g)
     const py=cabinet(3.809,5.77,1.562,2,1)
     tea(g,rig,cylinder,3.465,py,5.5,0x459fa3)
@@ -364,11 +390,19 @@ export function makeRoom(id,g,scale,offset){
       box(x,.815,1.235,.117,.037,.804,accent)
       wall(x,.391,.845,.321,.215,paper)
     }
-    for(let i=0;i<4;i++)sheets(-1.45+i*.89,.091,1.13,2+i%2)
+    // Front display shelves face the visitors, with clearance for the till.
+    table(-.116,1.028,3.911,.897,.61)
+    for(let i=0;i<4;i++){
+      const x=-1.482+i*.902
+      sheets(x,.661,1.038,2+i%2)
+      wall(x,.424,.559,.314,.121,paper)
+      for(const a of [-1,0,1])wall(x+a*.071,.451,.55,.033,.059,edge)
+    }
   }else{
     // Three different workstations: study, security, and a database library.
     table(.26,3.72,5.85,2.34)
-    stool(.42,1.72,1.56,true)
+    stool(.42,1.79,1.56,true)
+    if(id==='aegis')writingSet(g,cylinder,-2.163,1.41,3.145)
     workstation(g,rig,accent,index)
     lamp(-2.05,1.41,4.14)
     monitor(.31,1.41,4.38,3.16,1.71,id==='deskmate'?'study':'code')

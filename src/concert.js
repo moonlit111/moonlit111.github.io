@@ -121,5 +121,5 @@ export function concert(enable,redraw,resume){
     update();redraw()
   }
   seek.max=piece.duration
-  return {frame,stop}
+  return {frame,stop,retry(){failed=false}}
 }

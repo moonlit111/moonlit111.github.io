@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {statSync} from 'node:fs'
+import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
 import {keyboard,keyPose,score,setPiece,demo} from '../src/keyboard.js'
 import {cues} from '../src/cues.js'
@@ -8,7 +8,12 @@ import {mosaicTime} from '../src/beads.js'
 import {pinGames} from '../src/pinball.js'
 import {games} from '../src/gomoku.js'
 
-for(const bank of [...Object.keys(samples),'spring','summer','autumn','winter']){
+const entry=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+const modules=entry.match(/const modules='([^']+)'/)[1].split(' ').map(m=>m+'.js')
+assert.deepEqual(modules.sort(),readdirSync(new URL('../src/',import.meta.url)).filter(s=>s.endsWith('.js')).sort(),
+  'Every source module must use the current deployment version')
+const songs=['spring','summer','autumn','winter'].flatMap(s=>[s,s+'-night'])
+for(const bank of [...Object.keys(samples),...songs]){
   assert(statSync(new URL('../assets/audio/'+bank+'.mp3',import.meta.url)).size>50000)
   let end=0
   for(const [offset,duration] of Object.values(samples[bank]||{})){

@@ -60,6 +60,13 @@ for(const canopy of [true,false]){
   }
 }
 
+for(const z of [15.815,23.923]){
+  const alley=footprint([0,z,0],5.71,15.25,-.36,.36)
+  for(const lot of shopLots){
+    const r=lot[3]/2+.15
+    assert(gap(alley,footprint(lot,-r,r,-1.608,6.56))>0,'Shop blocks the alley at '+z)
+  }
+}
 for(const elevation of [.159,.619,1.36])for(const h of [.04,.12,.797]){
   const view=camera(1080,607,-.785,elevation,42,343,374,[12,3,11])
   const [x,y]=view.project(19,h,13)
@@ -119,6 +126,11 @@ for(let i=0;i<4;i++){
   assert.notEqual(pose(19)[root+11],start)
   for(let t=0;t<=32;t+=.45){
     assert(pose(t+21).every(Number.isFinite))
+    for(const id of [4,5]){
+      const {y,z}=route(id,t,i)
+      const steps=Array.from({length:20},(_,j)=>26+j*.38).filter(center=>z>=center-.19)
+      assert(Math.abs(y-.055-steps.length*.16)<1e-5,'Foot off the stairs')
+    }
     for(const id of [6,7]){
       const r=route(id,t,i)
       assert.equal(r.skate,i===3)
@@ -138,7 +150,9 @@ for(let i=0;i<4;i++){
 }
 assert.equal(new Set(projects.map(p=>dimensions[p.id].join(','))).size,projects.length)
 for(const {id} of projects){
-  const {mesh,actors}=city(2,id)
+  const {mesh,actors,contacts}=city(2,id)
+  assert.equal(contacts.length,256*256)
+  assert(contacts.some(x=>x>160) && contacts.some(x=>x===0),'Missing furniture shadows in '+id)
   assert(mesh.every(Number.isFinite))
   checkLayers(mesh,actors)
   const pose=actors.update(1.37).slice()

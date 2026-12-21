@@ -1,11 +1,10 @@
-@font-face{font-family:Ark;src:url(assets/academy.woff2) format("woff2");font-display:swap}
 :root{color-scheme:dark;--gold:#ffdfa0;--ink:#120e24;--edge:#bf8b56;--violet:#2b2046;--pad:clamp(18px,3vw,56px);--pixel:Ark,"Microsoft YaHei",sans-serif;font:20px/1.2 var(--pixel);font-synthesis:none;color:#fff4d5}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
 body{background:#12102d;overflow:hidden}
 main,#world,#world canvas{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 main{isolation:isolate;user-select:none;-webkit-user-select:none}
-#world{touch-action:none;cursor:grab;background:#201940 url(assets/sky.webp) center/cover}
+#world{touch-action:none;cursor:grab;background:#201940 var(--sky) center/cover}
 #world:active{cursor:grabbing}
 canvas,.brand img{image-rendering:pixelated;display:block}
 #world:focus{outline:none}
@@ -270,13 +269,21 @@ header{z-index:3}
 #mix-open i{width:10px;height:6px;background:var(--gold);clip-path:polygon(0 0,100% 0,100% 33%,80% 33%,80% 66%,60% 66%,60% 100%,40% 100%,40% 66%,20% 66%,20% 33%,0 33%)}
 #mix-open[aria-expanded=true] i{transform:rotate(180deg)}
 #mixer{position:absolute;right:0;top:calc(100% + 15px);width:min(310px,100vw - var(--pad)*2);display:grid;grid-template-columns:1fr;padding:10px 15px 15px;gap:7px;background:#211933}
-#mixer[hidden],#instrument[hidden],#restore[hidden]{display:none}
+#mixer{max-height:calc(100dvh - 106px - env(safe-area-inset-top));overflow:auto;overscroll-behavior:contain}
+#audio-error{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.55;color:#ffbea6}
+#retry-audio{margin-left:auto;white-space:nowrap;padding:4px 8px;border:1px solid #bf8b56;color:var(--gold)}
+#update{position:fixed;top:15vh;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:16px;padding:8px 14px}
+#update[hidden],#audio-error[hidden],#mixer[hidden],#instrument[hidden],#restore[hidden]{display:none}
 #mix-close{margin-left:auto;width:28px;height:28px}
 #mix-close canvas{width:24px;height:24px}
-#mixer label{display:grid;grid-template-columns:68px 1fr 30px;align-items:center;gap:8px;font-size:16px}
+#mixer label{display:grid;grid-template-columns:70px minmax(0,1fr) 32px;align-items:center;gap:8px;font-size:16px}
 #mixer label span{text-align:right}
 #mixer small,#instrument small{color:#d5bde3;font-size:14px}
 #mixer input,#seek{width:100%;height:28px;min-width:0;margin:0;accent-color:#ffc269;cursor:ew-resize}
+@media(max-height:375px){
+  #mixer{gap:1px;padding:6px 12px;top:calc(100% + 10px);max-height:calc(100dvh - 82px - env(safe-area-inset-top))}
+  #mixer label{font-size:15px}
+}
 #instrument{padding:8px 0 14px;margin-bottom:14px;border-bottom:1px solid #765751;line-height:1.55}
 #instrument.over{outline:2px dashed #ffdd93}
 .score-tools{display:flex;align-items:center;gap:10px}

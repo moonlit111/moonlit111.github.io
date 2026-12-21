@@ -70,7 +70,7 @@ export function route(i,t,season){
     z=i===6?14:29
     yaw=side*(PI*.5+turn*PI)
     yaw+=wrap(-yaw)*rest
-    y=.58
+    y=.586+.041*smooth(1-Math.abs(x-side*19)/.79)
   }else if(i<10){
     // The outer stalls are staffed. Shoppers stay on the bridge approach.
     x=side*(22.84+1.47*pos)

@@ -32,15 +32,17 @@ export function forecast(refresh){
     refresh()
   }
   options.forEach((b,i)=>b.onclick=()=>{select(i);button.focus()})
-  select(0)
+  select(5)
   return function sample(now,hour,season,paused){
-    const sequence=[0,3,1,season===3?4:2,1,0]
-    const slot=hour/4, i=Math.floor(slot)
+    const wet=season===3?4:2
+    // Keep sunset clear. A front takes 36 academy minutes to move through.
+    const sequence=[0,0,3,3,1,1,wet,wet,1,0,1,0]
+    const slot=hour/2, i=Math.floor(slot)
     const auto=chosen===5
     const index=auto?sequence[i]:chosen
-    const t=Math.max(0,(slot-i-.8)*5)
+    const t=Math.max(0,(slot-i-.7)/.3)
     let target=states[index]
-    if(auto && t>0)target=target.map((n,k)=>n+(states[sequence[(i+1)%6]][k]-n)*t)
+    if(auto && t>0)target=target.map((n,k)=>n+(states[sequence[(i+1)%sequence.length]][k]-n)*t)
     const u=paused?1:Math.min(1,Math.max(0,(now-changed)/1250))
     value=u===1?target:from.map((n,k)=>n+(target[k]-n)*u*u*(3-2*u))
     if(paused)changed=-Infinity

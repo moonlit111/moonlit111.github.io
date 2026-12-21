@@ -89,7 +89,7 @@ uniform vec2 shear;
 uniform vec3 depthAxis;
 uniform bool mirror;
 uniform float cut;
-uniform sampler2D grain;
+uniform sampler2D grain,contact;
 uniform int selected;
 uniform bool inside;
 uniform int season;
@@ -192,6 +192,11 @@ void main(){
     vec2 pane=vec2(p.z*2.,p.y*.37);
     float drip=fract(pane.y+time*.41+hash(vec2(floor(pane.x),2.)));
     float trail=step(abs(fract(pane.x)-.5),.064)*(1.-smoothstep(.006,.49,drip));
+    vec3 glassPoint=vec3(p.x,p.y,p.z-13.)*.25;
+    float rim=smoothstep(.56,.64,abs(glassPoint.z-3.5))*smoothstep(2.39,2.51,glassPoint.y);
+    c=mix(c,c*vec3(.47,.81,1.4),rim*.86);
+    float gleam=abs(fract((glassPoint.z-.36*glassPoint.y)*1.61)-.5);
+    c+=vec3(38.,32.,41.)*step(.448,gleam);
     c=mix(c,vec3(101.,137.,181.),weather.x*.52)+vec3(86.,98.,128.)*trail*wet;
   }else if(kind==29){
     if(lamps<.3)discard;
@@ -212,7 +217,13 @@ void main(){
       c*=.93+floor(slab*4.)*.044;
       if(fract(block.x)<.05 || fract(block.y)<.06)c*=.91;
     }
-    if(kind==5)c*=.93;
+    if(kind==5){
+      vec2 leaves=floor(uv*5.);
+      float tuft=hash(leaves);
+      float vein=step(.73,tuft)*step(.51,texel.g);
+      c*=.81+.14*texel.b+.116*floor(tuft*3.)*.5;
+      c+=vec3(20.,27.,9.)*vein;
+    }
     if(kind==3){
       vec2 course=vec2(uv.x*1.72,p.y*1.82);
       course.x+=.5*mod(floor(course.y),2.);
@@ -276,12 +287,15 @@ void main(){
   if(inside){
     vec3 room=vec3(p.x,p.y,p.z-13.)*.25;
     float lantern=length(room-vec3(-2.98,4.35,2.28));
-    float glow=length(room-vec3(-3.62,2.1,3.66));
     if(kind!=2 && kind!=28 && kind!=29){
       c*=mix(vec3(.943,.938,1.),vec3(.524,.563,.785),night);
       c*=1.-.087*clouds;
       c+=vec3(60,79,107)*day*exp(-length(room-vec3(-4.3,3.8,3.5))*.35);
-      c+=vec3(65,35,8)*(exp(-lantern*.64)+exp(-glow*.92));
+      c+=vec3(45,28,8)*exp(-lantern*.77);
+      if(room.y<.102 && normal.y>.9){
+        float cover=texture(contact,(room.xz+vec2(6.,5.))*.0625).r;
+        c*=1.-cover*vec3(.48,.53,.42);
+      }
       c+=vec3(31,49,78)*exp(-length(room-vec3(-4.4,2.84,3.5))*.51);
       c-=max(c-vec3(178.),vec3(0.))*.60;
     }
@@ -372,9 +386,10 @@ void main(){
     air=floor(air*31.+.5)/31.;
     if(roomBackground)air=air*.31+vec3(.039,.024,.094);
   }
-  vec3 c=b.rgb;
+  vec3 c=b.rgb,shaft=vec3(0);
   if(b.a>.1){
     vec3 p=worldPosition(uv);
+    if(roomBackground)shaft=lightShaft(p);
     if(info.a>.0){
       float occlusion=movingShadow(p);
       if(roomBackground){
@@ -408,6 +423,7 @@ void main(){
     c=mix(vec3(dot(c,vec3(.28,.55,.17))),c,1.15);
     c=floor(c*19.+.5)/19.;
   }
+  c+=shaft*(1.-c*.87);
   c+=halo*vec3(1.,.56,.31)*(roomBackground?.34:.24+.8*light.w);
   if(!roomBackground && b.a>.1)c=mix(c,mist,weather.z*smoothstep(.31,.71,b.a)*.87);
   if(!roomBackground)c=mix(c,air,smoothstep(.82,1.,1.-uv.y)*.86);
@@ -505,6 +521,9 @@ export function renderer(canvas){
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0)
   gl.drawBuffers([gl.NONE])
   gl.readBuffer(gl.NONE)
+  texture(9)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,null)
+  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR)
   let shadowSize,actors,fixtures,fixed,firstJoint,priorView,lastFrame
   let scaleX=1,scaleY=1
   function resize(w,h,ultra=false){
@@ -547,9 +566,13 @@ export function renderer(canvas){
   function load(index,image,room=null){
     inside=!!room
     season=index
-    const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights}=city(season,room)
+    const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights,contacts}=city(season,room)
     actors=cast
     fixtures=lights
+    if(contacts){
+      gl.activeTexture(gl.TEXTURE9)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,256,256,0,gl.RED,gl.UNSIGNED_BYTE,contacts)
+    }
     if(actors){
       gl.activeTexture(gl.TEXTURE6)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,actors.data.length/16,0,gl.RGBA,gl.FLOAT,null)
@@ -649,6 +672,7 @@ export function renderer(canvas){
     gl.uniform2fv(at(main,'shear'),shear)
     gl.uniform1f(at(main,'cut'),show?.cut??-100)
     gl.uniform1i(at(main,'grain'),5)
+    gl.uniform1i(at(main,'contact'),9)
     gl.uniform1i(at(main,"inside"),inside)
     gl.uniform1i(at(main,"selected"),selected)
     gl.uniform1f(at(main,"street"),street)

@@ -8,12 +8,25 @@ const voices=['giggle','smile','chuckle','laugh','ah','eh','wah']
 export function soundscape(report,redraw,resume){
   const button=$('music'),open=$('mix-open'),menu=$('mixer')
   const sliders=menu.querySelectorAll('input')
+  const error=$('audio-error')
+  function showError(text){
+    error.querySelector('span').textContent=text
+    error.hidden=false
+    if(menu.hidden)report(text)
+  }
+  $('retry-audio').onclick=()=>{
+    if(mix?.enabled)enable(false)
+    enable(true)
+  }
   let mix,season=2,location,previous,lastVoice=-1,lastMagic=-1,birds=0
-  let feet=[],meeting=false,muted=false
+  let feet=[],meeting=false,muted=false,night=false,lastHour,climate='',flakes=0
+  const soundtrack=()=>season+(night?4:0)
   const piano=concert(enable,redraw,resume)
   function info(){
+    const name=night?["Dryad’s Dream","Moongate","Moonlit Mirage","First Snow"][season]:
+      'Quiet Village '+[1,2,4,3][season]
     $('now-playing').textContent=!mix?.enabled?'声音已关闭':location==='piano'?'钢琴演奏':
-      'Holizna · Quiet Village '+[1,2,4,3][season]
+      (night?'夜':'日')+' · '+climate+' · '+name
   }
   function toggleMenu(state){
     menu.hidden=!state
@@ -44,9 +57,10 @@ export function soundscape(report,redraw,resume){
     }
   }
   function enable(on){
+    if(on)error.hidden=true
     if(!mix){
-      try{mix=mixer(new AudioContext(),report)}
-      catch{report('设备未启用音频');return false}
+      try{mix=mixer(new AudioContext(),showError)}
+      catch{showError('设备未启用音频');return false}
       for(const s of sliders)mix.level(s.dataset.bus,s.value/100)
     }
     if(mix.enabled===on){
@@ -54,7 +68,8 @@ export function soundscape(report,redraw,resume){
       return on
     }
     piano.stop()
-    mix.enable(on,season)
+    piano.retry()
+    mix.enable(on,soundtrack(),location==='piano')
     previous=undefined;feet=[]
     glyph(button.querySelector('canvas'),on?'notes':'silent')
     button.title=on?'关闭声音':'开启声音'
@@ -66,9 +81,38 @@ export function soundscape(report,redraw,resume){
   button.onclick=()=>enable(!mix?.enabled)
   function changeSeason(i){
     season=i
-    if(mix?.enabled)mix.season(i)
+    if(mix?.enabled && location!=='piano')mix.season(soundtrack())
     info()
   }
+  let lastHover=-1,lastClick=-1
+  const pitches=[72,74,76,79,81,84,86,88]
+  function point(index,pan=0){
+    if(!mix?.enabled || !index)return
+    const t=mix.ctx.currentTime
+    if(t-lastHover<.138 || t-lastClick<.18)return
+    lastHover=t
+    mix.chime([pitches[index-1]??79],.024,0,pan,true)
+  }
+  const labels='#sites a,#page a,#page button,#street-tools a,#seasons button,#houses a'
+  for(const event of ['pointerover','focusin'])document.addEventListener(event,e=>{
+    if(e.pointerType==='touch')return
+    const el=e.target.closest(labels)
+    if(!el || el.closest('#houses') || (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)))return
+    point(1+[...el.parentElement.children].indexOf(el))
+  })
+  document.addEventListener('click',e=>{
+    if(!mix?.enabled)return
+    const el=e.target.closest('a,button')
+    if(!el || el.id==='music' || el.closest('#instrument'))return
+    const back=el.matches('#leave,#close,#mix-close,#clock-close,.post-back')
+    const house=el.closest('#houses') || el.getAttribute('href')?.startsWith('#projects/')
+    const t=mix.ctx.currentTime
+    if(t-lastClick<.062)return
+    lastClick=t
+    const notes=back?[79,72]:house?[72,79,84]:el.closest('#seasons')?[76,83,88]:
+      el.matches(labels)?[76,83]:el.id==='labels'?[79,86]:[72]
+    mix.chime(notes,notes.length>1?.054:.029,.054,0,true)
+  },true)
   function greet(id,pan,volume=.31){
     if(!mix?.enabled || mix.ctx.currentTime-lastVoice<.65)return
     lastVoice=mix.ctx.currentTime
@@ -88,7 +132,8 @@ export function soundscape(report,redraw,resume){
     if(time>=birds){
       if(light.night<.5 && weather[1]+weather[3]<.42 && season!==3)
         mix.play('chirp',.118,Math.random()*1.55-.77,.83+.4*Math.random(),0,true)
-      birds=time+[5,9,15,12][season]+Math.random()*8
+      const morning=light.hour>=5 && light.hour<9
+      birds=time+(morning?3.5:[6,9,15,12][season])+Math.random()*(morning?3:7)
     }
     let nearest=0
     for(const [i,w] of walkers.entries()){
@@ -107,15 +152,36 @@ export function soundscape(report,redraw,resume){
     if(!meeting && meet && street>.65)greet(1,-.12,.15)
     meeting=meet
   }
+  function background(hour,[cloud,rain,fog,snow],here){
+    const dark=hour<5.5 || hour>=19.5
+    const label=rain>.4?'雨':snow>.4?'雪':fog>.52?'雾':cloud>.4?'多云':'晴'
+    if(dark!==night || label!==climate){
+      night=dark;climate=label
+      if(mix?.enabled && here!=='piano')mix.season(soundtrack())
+      info()
+    }
+    const h=Math.floor(hour)
+    if(mix?.enabled && !here){
+      if(lastHour!==undefined && lastHour!==h && h%6===0 && hour-h<.06)mix.toll(h)
+      const now=mix.ctx.currentTime
+      if(snow>.18 && now>flakes){
+        mix.play('scrape',.189*snow,Math.random()*1.7-.85,.41+.38*Math.random(),0,true)
+        flakes=now+.9+Math.random()*1.24
+      }
+    }
+    lastHour=h
+  }
   function frame(room,t,show,street,light,weather,view,paused){
     const here=show!==null?'flight':room
+    background(light.hour,weather,here)
     const local=show??t,still=paused && show===null
     if(location!==here || muted!==still){
       if(mix?.enabled){
         mix.cut()
+        if(location==='piano' && here!=='piano')mix.season(soundtrack())
         if(location!==undefined && here!=='flight' && location!=='flight' && here!==location){
           mix.play(here?'door':'door2',.21,0,1.08)
-          if(here)mix.chime([88,91],.042,.059,-.23)
+          if(here && mix.ctx.currentTime-lastClick>.39)mix.chime([76,83,88],.055,.061,-.14)
         }
       }
       location=here;muted=still
@@ -124,11 +190,11 @@ export function soundscape(report,redraw,resume){
     }
     const position=piano.frame(here==='piano',still,mix)
     if(mix?.enabled){
-      mix.environment({room:here==='flight'?null:room,show:show!==null,light,weather,street,season,view})
+      mix.environment({room:here==='flight'?null:room,show:show!==null,light,weather,street,season,view,still})
       if(!still && here && here!=='piano' && previous!==undefined)cues(here,previous,local,mix.play,mix.chime)
       previous=local
     }
     return position??t
   }
-  return {changeSeason,greet,magic,frame,streetLife}
+  return {changeSeason,greet,magic,point,frame,streetLife}
 }

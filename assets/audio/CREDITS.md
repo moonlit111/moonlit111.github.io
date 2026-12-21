@@ -6,14 +6,16 @@ The source recordings listed here are published under [CC0 1.0](https://creative
 
 Holizna · [Quiet Village (Collection)](https://github.com/zuujis-cc0/opengameart-music-22/tree/main/quiet-village-collection/quiet_village/Quiet%20Village) · [original page](https://opengameart.org/content/quiet-village-collection)
 
-| File | Recording |
-| --- | --- |
-| spring.mp3 | Quiet Village 1 |
-| summer.mp3 | Quiet Village 2 |
-| autumn.mp3 | Quiet Village 4 |
-| winter.mp3 | Quiet Village 3 |
+Tsorthan Grove · night music, linked individually below
 
-The four complete recordings were level matched and encoded in stereo at 32 kHz. The player crossfades when the season changes.
+| Season | Day | Night |
+| --- | --- | --- |
+| Spring | Quiet Village 1 | [Dryad's Dream](https://github.com/zuujis-cc0/opengameart-music-33/tree/main/dryads-dream) |
+| Summer | Quiet Village 2 | [Moongate](https://github.com/zuujis-cc0/opengameart-music-21/tree/main/moongate) |
+| Autumn | Quiet Village 4 | [Moonlit Mirage](https://github.com/zuujis-cc0/opengameart-music-21/tree/main/moonlit-mirage) |
+| Winter | Quiet Village 3 | [First Snow](https://github.com/zuujis-cc0/opengameart-music-16/tree/main/first-snow-1) |
+
+The eight recordings are locally encoded in stereo. Each season has a day file (e.g. spring.mp3) and a night file (spring-night.mp3). The player crossfades at 05:30, at 19:30 and when the season changes.
 
 ## Piano
 
@@ -25,6 +27,7 @@ The actions.mp3 and outside.mp3 banks use edited, filtered and layered excerpts.
 
 - cicifyre · [Voice Clip Packs for Visual Novels and RPGs](https://github.com/zuujis-cc0/opengameart-sound-effect-10/tree/main/voice-clip-packs-for-visual-novels-and-rpgs) · laughter, short exclamations and distant crowd
 - Ylmir · [Rain](https://github.com/zuujis-cc0/opengameart-sound-effect-11/tree/main/rain-loopable)
+- alxl · [Rain on Window Loop](https://github.com/zuujis-cc0/opengameart-sound-effect-8/tree/main/rain-on-window-loop)
 - Bashar3A · [Mild Wind Background Noise](https://github.com/zuujis-cc0/opengameart-sound-effect-9/tree/main/mild-wind-background-noise)
 - syncopika · [Bird chirping sounds](https://github.com/zuujis-cc0/opengameart-sound-effect-11/tree/main/bird-chirping-sounds) and [Cricket sounds](https://github.com/zuujis-cc0/opengameart-sound-effect-11/tree/main/cricket-sounds)
 - rubberduck · [30 CC0 SFX loops](https://github.com/zuujis-cc0/opengameart-sound-effect-10/tree/main/30-cc0-sfx-loops), [Metal and wood](https://github.com/zuujis-cc0/opengameart-sound-effect-10/tree/main/100-cc0-metal-and-wood-sfx) and [Switch](https://github.com/zuujis-cc0/opengameart-sound-effect-10/tree/main/100-cc0-sfx)

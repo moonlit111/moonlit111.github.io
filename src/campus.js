@@ -163,3 +163,95 @@ export function campusLife({box,face},season,joint){
     })
   }
 }
+
+// Narrow alleys between the shop lots turn onto the two canal paths.
+// Each bridge has level landings and three risers clear of the rear walls.
+export function towpaths({box,local,face},snow){
+  for(const a of sides){
+    for(const [z,d] of [[15.815,1.116],[23.923,1.037]]){
+      box(a*10.48,-.04,z,9.544,.073,d,stone,4)
+      for(const e of sides)box(a*10.533,.031,z+e*d*.473,9.31,.026,.057,brass)
+    }
+    for(const [start,end] of [[-1,15.16],[16.47,23.27],[24.57,25.72]]){
+      box(a*5.58,.05,(start+end)*.5,.22,.1,end-start,stone,1)
+    }
+    box(a*15.51,-.04,20.75,1.327,.079,20.85,stone,4)
+    box(a*22.48,-.04,21.5,1.407,.079,19.28,stone,4)
+    for(const z of [14,29]){
+      for(const e of sides)for(let i=1;i<=3;i++){
+        const x=19*a+e*(3.073+i*.277)
+        box(x,0,z,.283,.584-i*.139,3.396,stone,1)
+        box(x,.584-i*.139,z,.284,.028,3.397,snow?0xdef0ff:0xc4917a)
+      }
+      local(a*19,z,0,()=>{
+        for(const e of sides){
+          // Inlaid curb, quatrefoil rosettes and shallow voussoirs.
+          box(0,.569,e*1.683,6.32,.031,.087,ink)
+          box(0,.562,e*1.57,6.33,.034,.054,brass)
+          box(0,.745,e*2.045,6.263,.047,.021,brass)
+          for(let j=-2;j<3;j++){
+            const x=j*1.066
+            for(const [r,d,col] of [[.171,2.067,ink],[.126,2.075,gold],[.068,2.081,pane]]){
+              face([[x,.933+r,e*d],[x+r,.933,e*d],[x,.933-r,e*d],[x-r,.933,e*d]],col)
+            }
+          }
+          for(let i=0;i<12;i++){
+            const end=(u,h)=>[u,.112+.198*(1-u*u/6.25)+h,e*2.016]
+            const x=(i-6)*.416,v=x+.408
+            face([end(x,0),end(v,0),end(v,.168),end(x,.168)],i%2?stone:0x916984)
+          }
+          box(e*2.66,.568,0,.087,.018,3.066,brass)
+          for(let j=0;j<7;j++)box(e*(.213+.34*j),.57,0,.032,.011,3.072,0x67445d)
+        }
+        local(0,0,PI/4,()=>{
+          for(const [r,y,col] of [[.941,.57,ink],[.816,.584,brass],[.653,.598,ink],[.212,.612,pane]]){
+            box(0,y,0,r,.014,r,col)
+          }
+        })
+      })
+    }
+  }
+}
+
+export function bayTrim({box,beam,wall,local,light},w,h,id){
+  const r=w*.5,accent=[0xa2444e,0x247573,0x594595,0x773f7c][(id-1)%4]
+  // A shaded lamp over each threshold throws light onto the steps.
+  light(0,2.073,-1.23,2.878,0xff983b,.789)
+  box(0,2.627,-.962,.083,.46,.085,ink)
+  box(0,2.399,-.962,.284,.286,.232,0xffda73,2)
+  for(const y of [2.351,2.659])box(0,y,-.962,.349,.064,.276,brass)
+  for(const e of sides){
+    box(e*(r-.11),.01,-1.34,.286,.263,.261,stone,1)
+    for(const y of [.264,2.214])box(e*(r-.11),y,-1.34,.214,.087,.206,brass)
+    beam(e*(r-.116),2.02,e*(r-.64),2.59,-1.352,.083,ink)
+  }
+  local(0,6,PI,()=>{
+    // Canal-facing flower ledges project less than the roof overhang.
+    box(0,3.443,-.452,w+.232,.054,.076,brass)
+    for(const e of sides){
+      const x=e*w*.28
+      box(x,3.754,-.481,1.565,.219,.467,0x733945,6)
+      box(x,3.897,-.695,1.622,.064,.062,brass)
+      for(let j=0;j<5;j++){
+        const u=x+(j-2)*.267,y=3.958+.051*(j%2)
+        box(u,y,-.536,.206,.189,.178,0x398265,5)
+        box(u+.028,y+.143,-.559,.137,.134,.15,j%2?0xffb03f:0xf07186,5)
+      }
+      box(e*w*.388,.127,-.117,.135,3.1,.207,ink,6)
+      beam(e*w*.388,2.473,e*w*.321,3.174,-.234,.117,ink)
+      for(const i of [-1,1]){
+        const u=x+i*w*.107
+        box(u,4.117,-.389,.268,h-4.659,.12,accent,6)
+        for(const y of [4.261,h-.729])box(u,y,-.461,.268,.048,.077,gold)
+      }
+      beam(0,h+2.298,e*.616,h+1.844,-.573,.089,brass)
+    }
+    light(0,2.116,-.474,2.56,0xffb453,.46)
+    for(const [y,c] of [[h+2.75,ink],[h+2.757,brass],[h+2.766,accent]]){
+      const r=c===ink?.476:c===brass?.39:.289
+      const z=c===ink?-.479:c===brass?-.501:-.522
+      for(const d of sides)for(const e of sides)beam(0,y+d*r,e*r,y,z,.082,c)
+    }
+    wall(0,h+2.681,-.524,.13,.166,pane,1,2)
+  })
+}

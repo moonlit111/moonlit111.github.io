@@ -7,10 +7,28 @@
   <meta name="description" content="Moonlit111 的个人主页。转动月光魔法学院，探索开源项目、个人介绍和开发手记。">
   <title>Moonlit111 · 月光魔法学院</title>
   <link rel="icon" href="assets/moon.svg">
-  <link rel="preload" href="assets/academy.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/sky.webp" as="image">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="src/app.js"></script>
+  <script>
+    // Pages gives all files in one deployment the same Last-Modified date.
+    // Relative imports do not inherit their parent's query string.
+    const build=Math.floor(Date.parse(document.lastModified)/1000)
+    const modules='actors app atmosphere audio beads campus clock concert cues effects flight gomoku ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software sound strategy street textures weather workshops'
+    const imports={}
+    for(const path of [...modules.split(' ').map(m=>'./src/'+m+'.js'),'./assets/spells.js']){
+      imports[path]=path+'?v='+build
+    }
+    const map=document.createElement('script')
+    map.type='importmap'
+    map.textContent=JSON.stringify({imports})
+    document.head.append(map)
+    const sheet=document.createElement('link'),font=document.createElement('style')
+    sheet.rel='stylesheet'
+    sheet.setAttribute('blocking','render')
+    sheet.href='style.css?v='+build
+    font.textContent='@font-face{font-family:Ark;src:url(assets/academy.woff2?v='+build+') format("woff2");font-display:swap}'
+    document.documentElement.style.setProperty('--sky','url(assets/sky.webp?v='+build+')')
+    document.head.append(font,sheet)
+  </script>
+  <script type="module">import './src/app.js'</script>
 </head>
 <body>
   <main>
@@ -41,6 +59,7 @@
         <label>动作音效<input type="range" min="0" max="100" value="78" data-bus="effects"><span></span></label>
         <label>钢琴音量<input type="range" min="0" max="100" value="82" data-bus="piano"><span></span></label>
         <small id="now-playing"></small>
+        <div id="audio-error" role="alert" hidden><span></span><button id="retry-audio">重试</button></div>
       </section>
     </header>
     <nav id="sites" aria-label="探索学院">
@@ -105,6 +124,7 @@
     </aside>
     <div class="street-hint">点击房屋进入项目　点击学生打招呼</div>
     <div class="hint"><span>拖拽旋转　右键平移　滚轮缩放</span><span>单指旋转　双指平移与缩放</span></div>
+    <a id="update" class="frame" hidden>发现新版本　点击更新</a>
     <output id="message" aria-live="polite"></output>
     <noscript>请启用 JavaScript 访问三维学院。<a href="https://github.com/moonlit111">访问 GitHub</a></noscript>
   </main>

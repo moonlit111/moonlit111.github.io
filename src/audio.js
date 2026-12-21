@@ -1,6 +1,6 @@
 import {samples} from './samples.js'
 
-const url=name=>new URL('../assets/audio/'+name+'.mp3',import.meta.url).href
+const url=name=>new URL('../assets/audio/'+name+'.mp3',import.meta.url).href+new URL(import.meta.url).search
 const seasons=['spring','summer','autumn','winter']
 const pianoRoots=Object.keys(samples.piano).map(key=>Number(key.slice(1)))
 
@@ -23,7 +23,10 @@ export function mixer(ctx,report){
     node.gain.setTargetAtTime(value,ctx.currentTime,seconds)
   }
   for(const name of ['music','ambient','effects','piano'])bus[name]=gain(master,0)
-  const score=gain(bus.music,1)
+  const tone=ctx.createBiquadFilter()
+  tone.frequency.value=16500
+  tone.connect(bus.music)
+  const score=gain(tone,1)
   const walls=ctx.createBiquadFilter()
   walls.type='lowpass';walls.frequency.value=15000
   walls.connect(bus.ambient)
@@ -45,7 +48,7 @@ export function mixer(ctx,report){
       return buffer
     }).catch(()=>{
       delete loading[name]
-      report('音频加载失败，请重新开启声音')
+      report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色'})[name]+'加载失败')
     })
   }
   let on=false,sleep,track,retiring,cleanup
@@ -58,12 +61,13 @@ export function mixer(ctx,report){
     song.level.disconnect()
   }
   function season(index){
-    if(track?.index===index)return
+    if(track?.index===index && !track.el.error)return
     const old=track
     const el=new Audio()
     const level=gain(score,0),input=ctx.createMediaElementSource(el)
     input.connect(level)
-    el.loop=true;el.src=url(seasons[index])
+    el.onerror=()=>{if(track?.el===el && on)report('背景音乐加载失败')}
+    el.loop=true;el.src=url(seasons[index%4]+(index>3?'-night':''))
     track={el,input,level,index}
     if(old){
       clearTimeout(cleanup)
@@ -79,7 +83,7 @@ export function mixer(ctx,report){
     if(!track || !on || document.hidden)return
     const el=track.el
     el.play().catch(error=>{
-      if(on && track?.el===el && error.name!=='AbortError')report('背景音乐暂时无法播放')
+      if(on && track?.el===el && error.name!=='AbortError')report(error.name==='NotAllowedError'?'浏览器暂停了播放，请重试':'背景音乐加载失败')
     })
   }
   function awake(){
@@ -96,11 +100,13 @@ export function mixer(ctx,report){
     }
   }
   document.addEventListener('visibilitychange',awake)
-  function enable(yes,index){
+  function enable(yes,index,inPiano){
     on=yes
     if(on){
       load('actions');load('outside')
-      if(track?.index!==index)season(index)
+      lastMix=-1
+      if(inPiano)fade(score,0,.01)
+      else season(index)
     }
     awake()
   }
@@ -119,14 +125,26 @@ export function mixer(ctx,report){
         source.start(0,start+(side>0?length*.47:0))
       }
     }
+    // With reduced motion there may be no frame after the bank decodes.
+    lastMix=-1
+    if(on && state)environment(state)
   }
-  let lastMix=-1,indoors
-  function environment({room,show,light,weather,street,season,view}){
-    if(ctx.currentTime-lastMix<.084 && room===indoors)return
+  let state,lastMix=-1,indoors,lastCutoff=0
+  function environment(params){
+    state=params
+    const {room,show,light,weather,street,season,view,still}=params
+    if(!still && ctx.currentTime-lastMix<.084 && room===indoors)return
     lastMix=ctx.currentTime
-    const [,rain,fog,snow]=weather
+    const [cloud,rain,fog,snow]=weather
     const {day,night}=light
     const wet=rain+snow
+    const dawn=Math.max(0,1-Math.abs(light.hour-6.5)/2.25)
+    const evening=Math.max(0,1-Math.abs(light.hour-18.5)/2)
+    const cutoff=15800/(1+.85*night+.86*cloud+2*fog+1.43*rain+2.6*snow)
+    if(Math.abs(cutoff-lastCutoff)>42){
+      tone.frequency.setTargetAtTime(cutoff,lastMix,.31)
+      lastCutoff=cutoff
+    }
     const [x,y]=view.project(0,1,13)
     const fountain=Math.max(0,1-Math.hypot(x/view.w-.5,y/view.h-.5)*1.6)
     if(indoors!==room){
@@ -135,13 +153,27 @@ export function mixer(ctx,report){
     }
     const distance=(room?.26:1)*(show?.46:1)
     if(beds.crowd){
-      fade(beds.crowd,(.054+.069*street)*(1+.2*day-.6*night)*(1-.43*wet)*distance,.23)
-      fade(beds.stream,season===3?0:(.013+street*.023)*fountain*distance,.26)
-      fade(beds.gust,(.043+.04*fog+.25*snow+.064*rain+(season===2?.042:0))*distance,.31)
-      fade(beds.rain,rain*.143*(room?.54:distance),.15)
-      fade(beds.crickets,season===3?0:(.048+.036*night)*(1-day)*(1-wet)*distance*(season===1?1:.4),.28)
+      fade(beds.crowd,(.054+.069*street)*(.24+.95*day+.68*evening+.32*dawn)*(1-.48*wet-.33*fog)*distance,.23)
+      fade(beds.stream,season===3?0:(.021+street*.023)*fountain*(1-.45*wet)*distance,.26)
+      fade(beds.gust,(.036+.096*cloud+.083*fog+.236*snow+.03*rain+(season===2?.039:0))*distance,.31)
+      fade(beds.rain,rain*.16*(room?.26:distance),.15)
+      fade(beds.pane,rain*(room?.164:.035),.18)
+      fade(beds.crickets,season===3?0:(.09*night+.071*evening)*(1-wet)*(1-.74*fog)*distance*(season===1?1.26:.61),.28)
     }
-    fade(score,room==='piano'?0:show?.33:room?.43:1-.23*wet,.184)
+    fade(score,room==='piano'?0:show?.33:room?.43:1-.22*wet-.18*fog-.12*night,.184)
+  }
+  function toll(hour){
+    if(!on)return
+    const root=hour===0?261.63:392
+    for(const [ratio,strength] of [[.5,.034],[1,.066],[1.198,.011],[2.013,.018],[2.71,.008]]){
+      const o=ctx.createOscillator(),t=ctx.currentTime
+      o.frequency.value=root*ratio
+      const level=voice(o,walls,0,-.08)
+      level.setValueAtTime(0,t)
+      level.linearRampToValueAtTime(strength,t+.012)
+      level.exponentialRampToValueAtTime(.0001,t+3.8/Math.sqrt(ratio))
+      o.start(t);o.stop(t+5.5)
+    }
   }
   let scene=gain(bus.effects,1)
   function cut(){
@@ -165,15 +197,15 @@ export function mixer(ctx,report){
     voice(source,ambient?walls:scene,volume,pan)
     source.start(ctx.currentTime+delay,start,length)
   }
-  function chime(notes,volume=.07,gap=.072,pan=0){
+  function chime(notes,volume=.07,gap=.072,pan=0,ui=false){
     if(!on)return
     notes.forEach((key,i)=>{
       const start=ctx.currentTime+gap*i
-      const osc=ctx.createOscillator(),level=voice(osc,scene,0,pan)
+      const osc=ctx.createOscillator(),level=voice(osc,ui?bus.effects:scene,0,pan)
       osc.frequency.value=440*2**((key-69)/12)
       level.setValueAtTime(0,start)
       level.linearRampToValueAtTime(volume,start+.007)
-      level.exponentialRampToValueAtTime(.0001,start+.78)
+      level.exponentialRampToValueAtTime(.0001,start+(ui?.33:.78))
       osc.start(start);osc.stop(start+.79)
     })
   }
@@ -210,7 +242,7 @@ export function mixer(ctx,report){
     voices.add(src)
     src.onended=()=>voices.delete(src)
   }
-  return {ctx,enable,season,environment,play,chime,cut,load,note,silence,
+  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}

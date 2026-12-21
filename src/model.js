@@ -1,6 +1,7 @@
+import {floorContacts} from './illumination.js'
 import {shopLots,waterside,turrets,stalls} from './lots.js'
 import {shopTrim,clockTrim} from './ornaments.js'
-import {hallTrim,roofTrim,avenue} from './campus.js'
+import {hallTrim,roofTrim,avenue,towpaths,bayTrim} from './campus.js'
 import {actorBase,cast} from './actors.js'
 import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
@@ -9,6 +10,7 @@ import {makeRoom} from './rooms.js'
 
 // The avenue runs along +Z. One unit is about one metre.
 export function city(season,room=null,ride=null) {
+  const contacts=room?floorContacts():null
   let cursor=0,building=0
   const homes=[],lights=[]
   let lid
@@ -53,6 +55,8 @@ export function city(season,room=null,ride=null) {
     face([[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z]],col,k,m)
   }
   function box(x,y,z,w,h,d,col,m=0){
+    if(contacts && m<actorBase && y>=0 && y<1.58 && y+h>.12 && h>.055)
+      contacts.mark(ox+c*x-s*z,oz+s*x+c*z-3.25,c,s,w,d,y)
     let l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,t=y+h
     wall(x,y,a,w,h,col,.88,m)
     wall(x,y,b,w,h,col,.7,m)
@@ -63,6 +67,8 @@ export function city(season,room=null,ride=null) {
   }
   // Polygonal towers and swept spires, with highlights along the facets.
   function cone(x,y,z,r,h,rt,col,n=10,m=0){
+    if(contacts && m<actorBase && y>=0 && y<.21 && h>.12)
+      contacts.mark(ox+c*x-s*z,oz+s*x+c*z-3.25,c,s,1.66*r,1.66*r,y)
     for(let i=0;i<n;i++){
       let a=tau*(i-.5)/n,b=a+tau/n
       const pt=(f,r,dy)=>[x+sin(f)*r,y+dy,z-cos(f)*r]
@@ -297,7 +303,10 @@ export function city(season,room=null,ride=null) {
       box(.38,1.1,-.48,.13,.13,.11,gold,2)
       const fabric=[0xbe293c,0x287a86,0x782d90,0xa53156,0x225688][style]
       shopTrim({box,face,beam},building,h,w,fabric,snow)
-      if(building)roofTrim({local,box,face,beam,cone},w,h,b,snow,building)
+      if(building){
+        roofTrim({local,box,face,beam,cone},w,h,b,snow,building)
+        bayTrim({local,box,beam,wall,light},w,h,building)
+      }
       for(let j=0;j<11;j++){
         const l=-r+j*w/11,t=l+w/11
         const color=j%2===0?fabric:0xffbe83
@@ -396,7 +405,14 @@ export function city(season,room=null,ride=null) {
           const tip=u>0?1:-1
           box(x+dx+u*f+tip*r*.45,dy+v*f+.23*r,z+dz+.31*r,.56*r,.46*r,.53*r,leafColors[v>.12?1:0],5)
         }
-        box(x+dx+u*f,dy+v*f,z+dz+(rand()-.5)*f,r,r*.79,r,leafColors[v>.4?1:v<-.46?2:0],5)
+        const bx=x+dx+u*f,by=dy+v*f,bz=z+dz+(rand()-.5)*f
+        box(bx,by,bz,r,r*.79,r,leafColors[v>.4?1:v<-.46?2:0],5)
+        if(j===2 || j===4){
+          const side=u<0?-1:1
+          // Stagger the outer leaf edges and break up the flat crown.
+          box(bx+side*.393*r,by+.61*r,bz-.34*r,.433*r,.343*r,.414*r,leafColors[v>0?1:0],5)
+          box(bx+side*.285*r,by+.083*r,bz-.52*r,.236*r,.238*r,.28*r,leafColors[2],5)
+        }
       }
     }
   }
@@ -410,7 +426,7 @@ export function city(season,room=null,ride=null) {
     oz=3.25
     const actors=makeRoom(room,{box,cone,arch,wall,local,face,beam,rand,pick,light},scale,oz*scale)
     if(cursor>vertices.length)throw Error('Room vertex capacity exceeded')
-    return {mesh:vertices.subarray(0,cursor),homes,actors,lights}
+    return {mesh:vertices.subarray(0,cursor),homes,actors,lights,contacts:contacts.data}
   }
   // Great hall, flanking keeps, distant bell towers.
   scale=.71;dy=2.8
@@ -548,15 +564,14 @@ export function city(season,room=null,ride=null) {
       box(u,.1,top,.31,foam,.41,0x8be7fa,2)
     }
     for(let z of [14,29]){
-      box(x,.19,z,7.3,.38,4,0x8c7597,1)
+      box(x,.19,z,6.42,.38,4,0x8c7597,1)
       // The underside also closes the bridge in its reflected view.
-      face([[x-3.65,.19,z-2],[x+3.65,.19,z-2],[x+3.65,.19,z+2],[x-3.65,.19,z+2]],0x493959)
+      face([[x-3.21,.19,z-2],[x+3.21,.19,z-2],[x+3.21,.19,z+2],[x-3.21,.19,z+2]],0x493959)
       for(const b of [-1,1]){
-        box(x,.6,z+1.91*b,7,.54,.27,stone,1)
+        box(x,.57,z+1.91*b,6.42,.57,.27,stone,1)
         for(let j=-3;j<=3;j++){
           const u=x+j*.93,v=z+1.91*b
           box(u,1.108,v,.54,.109,.417,snow?0xdceaff:rim,1)
-          box(u,.79,v+.143*b,.235,.186,.025,0xcc905b)
         }
         for(const c of [-1,1])lamp(x+3*c,z+1.91*b,1)
       }
@@ -602,9 +617,7 @@ export function city(season,room=null,ride=null) {
   }
   box(0,-.15,13,12,.19,30,stone,4)
   for(const a of [-1,1]){
-    for(const z of [14,29])box(a*10,-.1,z,13,.148,4,stone,4)
     box(a*26,-.1,21,10,.16,4,stone,4)
-    box(a*5.58,.05,12,.22,.1,26,rim)
   }
   // Market terraces. Timber stands with striped cloth and individual wares.
   function stall(x,z,yaw,accent){
@@ -720,6 +733,7 @@ export function city(season,room=null,ride=null) {
     box(x,y-.34,z,.15,.37,.15,0xc33833,26)
     box(x,y-.7,z,.066,.16,.066,0xffcc66,26)
   }
+  towpaths({box,local,face},snow)
   avenue({local,box,face,wall,cone,beam},season)
   installSeason(season,{box,cone,local,rand,pick,face})
   const actors=cast(season,{box,cone,face})

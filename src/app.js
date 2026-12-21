@@ -12,6 +12,48 @@ import {initPages,projects} from './pages.js'
 import {streetView,cameraPath,passage,signs} from './street.js'
 
 const $=id=>document.getElementById(id)
+const version=new URL(import.meta.url).search
+// A previously cached entry page can still point at an earlier deployment.
+// Check headers only. A tab that stays open should also see a new release.
+function watchRelease(){
+  const stamp=Number(new URLSearchParams(version).get('v'))
+  if(!stamp || !location.hostname.endsWith('.github.io'))return
+  const link=$('update')
+  let lastCheck=0,interacted=false
+  const mark=()=>{interacted=true}
+  window.addEventListener('pointerdown',mark,{once:true})
+  window.addEventListener('keydown',mark,{once:true})
+  window.addEventListener('drop',mark,{once:true})
+  async function check(first){
+    if(document.hidden || !link.hidden || Date.now()-lastCheck<15000)return
+    lastCheck=Date.now()
+    const url=new URL(location.href)
+    url.searchParams.set('check',lastCheck)
+    try{
+      const response=await fetch(url,{method:'HEAD',cache:'no-store'})
+      const next=Math.floor(Date.parse(response.headers.get('last-modified'))/1000)
+      if(!response.ok || !(next>stamp))return
+      url.searchParams.delete('check')
+      if(Number(url.searchParams.get('v'))>=next)return
+      url.searchParams.set('v',next)
+      if(first && !interacted && performance.now()<3000)location.replace(url)
+      else{
+        const refresh=()=>{
+          url.hash=location.hash
+          link.href=url
+        }
+        refresh()
+        link.hidden=false
+        window.addEventListener('hashchange',refresh)
+      }
+    }catch{} // Keep the loaded version usable during a network interruption.
+  }
+  check(true)
+  setInterval(()=>check(false),180000)
+  document.addEventListener('visibilitychange',()=>check(false))
+  window.addEventListener('pageshow',e=>{if(e.persisted)check(false)})
+}
+watchRelease()
 paintIcons()
 const world=$('world'),canvas=$('scene'),overlay=$('effects')
 const markers=[...$('sites').children],seasons=[...$('seasons').children]
@@ -56,7 +98,7 @@ $('labels').onclick=()=>{
   dirty=true
 }
 const sky=new Image()
-sky.src='assets/sky.webp'
+sky.src='assets/sky.webp'+version
 let gpu
 try{gpu=renderer(canvas)}catch(error){console.error(error)}
 let cpu
@@ -102,6 +144,7 @@ const houseSigns=signs($('houses'),projects,highlight)
 function highlight(id){
   if(id===hover)return
   hover=id
+  if(id && id<pickBase)sound.point(id,id<5?-.22:.22)
   houseSigns.highlight(id)
   world.classList.toggle('point',id>0)
   dirty=true
@@ -453,7 +496,9 @@ function tick(now){
   // A direct link still shows an in-progress game or pattern when the
   // visitor prefers reduced motion. All passes use the same local time.
   const local=time+(room==='gomoku'?26.28:room==='beads'?60.17:0)
-  const sceneTime=sound.frame(room,local,null,streetLight,light,climate,view,paused || $('panel').open)
+  const scoreTime=sound.frame(room,local,null,streetLight,light,climate,view,paused || $('panel').open)
+  if(room==='piano')light.recital=scoreTime
+  const sceneTime=local
   if(cpu && (dirty || now-lastCpu>(room?66:850))){
     cpu.draw(view,light,climate,null,sceneTime)
     lastCpu=now

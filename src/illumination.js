@@ -46,9 +46,33 @@ vec3 windowLight(vec3 c,vec3 p,float visibility){
   float cloud=textureLod(clouds,room.xz*.084+vec2(-.015*time,.003*time),0.).b;
   float beam=visibility*falloff*(1.-weather.x*.79)*(.73+.4*cloud);
   vec3 sun=vec3(1.,.817,.467)*light.x+vec3(1.,.442,.163)*light.z+vec3(.243,.435,.832)*light.y;
-  vec3 glass=vec3(.19,.62,1.)*(1.-smoothstep(.15,.32,abs(pane.y-4.)+1.15*abs(pane.x)));
+  float jewel=1.-smoothstep(.12,.34,abs(pane.y-4.)+1.15*abs(pane.x));
+  vec3 glass=vec3(.19,.62,1.)*jewel*(.42+.58*light.x);
+  float side=smoothstep(.57,.71,abs(pane.x));
+  vec3 tint=mix(vec3(1.),vec3(.45,.86,1.31),side*smoothstep(2.4,2.52,pane.y));
   // Keep light pieces legible on a board that is already in full sun.
-  return c+(sun*direct+glass)*beam*(.117+.206*c)*(1.-.76*c*c);
+  return c+(sun*direct*tint+glass)*beam*(.126+.21*c)*(1.-.76*c*c);
+}
+
+// Integrate lit dust along the visible segment in front of this fragment.
+// The rays stop at the nearest tabletop or resident, even during an orbit.
+vec3 lightShaft(vec3 p){
+  if(weather.x>.96 || light.y>.95)return vec3(0.);
+  vec3 point=(p-vec3(0.,0.,13.))*.25;
+  if(point.x>2.9 || point.y>5.25 || point.z<.15)return vec3(0.);
+  vec3 ray=-normalize(along);
+  float top=min((5.22-point.y)/max(ray.y,.05),(2.9-point.x)/max(.04,ray.x));
+  float reach=min(5.,max(0.,top));
+  float density=0.;
+  for(int i=0;i<6;i++){
+    vec3 sampleAt=point+ray*(float(i)+.5)*(reach/6.);
+    float rise=(sampleAt.x+4.34)/shear.x;
+    vec2 hit=vec2(sampleAt.z-3.5-rise*shear.y,sampleAt.y+rise);
+    float pane=paneMask(hit,.16+.04*rise);
+    density+=pane*max(0.,1.-rise*.23)*smoothstep(0.,.21,rise);
+  }
+  vec3 hue=light.x*vec3(1.,.839,.566)+light.z*vec3(1.,.446,.208);
+  return hue*(density*reach*.016)*(1.-weather.x*.92);
 }
 
 // A planar mirror at y=0 already reverses world Y. Move the lookup down
@@ -140,7 +164,8 @@ void main(){
   float d=(z-sphere.x)*270./sphere.y;
   float falloff=max(0.,1.-radial-d*d);
   float halo=glow.w*exp2(-radial*37.)*smoothstep(-.28,-.06,d);
-  float power=falloff*falloff*.548+halo*.54;
+  // A tighter bright core and a much softer outer pool.
+  float power=falloff*falloff*(.326+.217*falloff)+halo*.32;
   color=vec4(glow.rgb*power,0.);
 }`
 
@@ -163,7 +188,7 @@ export function localLights(gl,program,at){
       colors[a+2]=(color&255)*power/255
       colors[a+3]=halo
     }
-    const intensity=inside?.485+.52*sky.lamps:sky.lamps
+    const intensity=inside?.355+.645*sky.lamps:sky.lamps
     for(const {position:[x,y,z],radius,color,strength} of fixtures){
       const f=1+.069*sin(t*4.86+z)+.036*sin(t*10.31+x)
       add(x,y,z,radius,color,strength*intensity*f)
@@ -201,4 +226,27 @@ export function localLights(gl,program,at){
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,count)
     gl.disable(gl.BLEND)
   }
+}
+
+// Bake a soft contact field once per room from the low furniture in the
+// modelling pass. Each footprint uses its actual orientation in the room.
+// The 16 x 16 local square starts at (-6,-5) and covers every cutaway.
+export function floorContacts(){
+  const data=new Uint8Array(256*256)
+  function mark(x,z,c,s,w,d,y){
+    const blur=.17+.43*y
+    const radius=.5*Math.hypot(w,d)+blur
+    const startX=Math.max(0,Math.floor((x+6-radius)*16)),endX=Math.min(256,(x+6+radius)*16)
+    const startZ=Math.max(0,Math.floor((z+5-radius)*16)),endZ=Math.min(256,(z+5+radius)*16)
+    const value=219/(1+1.39*y)
+    for(let j=startZ;j<endZ;j++)for(let i=startX;i<endX;i++){
+      const a=(i+.5)/16-6-x,b=(j+.5)/16-5-z
+      const u=Math.max(0,Math.abs(a*c+b*s)-w*.5)
+      const v=Math.max(0,Math.abs(b*c-a*s)-d*.5)
+      const fall=Math.max(0,1-(u*u+v*v)/(blur*blur))
+      const k=i+j*256
+      data[k]=Math.max(data[k],value*fall*fall)
+    }
+  }
+  return {data,mark}
 }

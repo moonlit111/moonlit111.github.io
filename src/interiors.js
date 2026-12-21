@@ -188,3 +188,80 @@ export function sconce(g,rig,x,y){
     rig.put(flame,rig.root,x,y+.256,z,0,.145*cos(3.1*t),.237*sin(t*5.87),f)
   })
 }
+
+
+// Tabletop orrery. Three tilted brass meridians share a single axle.
+export function orrery(g,rig,cylinder,x,y,z,accent){
+  const {box,cone,beam}=g
+  cylinder(x,y,z,.334,.07,wood)
+  cylinder(x,y+.07,z,.297,.047,gold)
+  cone(x,y+.117,z,.257,.293,.059,oak,10)
+  cylinder(x,y+.318,z,.103,.057,gold)
+  const h=y+.812
+  for(const a of [-1,1]){
+    beam(x+a*.246,h+.451*a,x-a*.215,h-.413*a,z,.029,gold)
+    cone(x+a*.246,h+.447*a,z,.051,.054,.028,gold,6)
+  }
+  for(const width of [.175,.408])for(let i=0;i<20;i++){
+    const p=t=>{
+      const a=t*PI/10
+      return [x+width*cos(a)-.202*sin(a),h+.49*sin(a)]
+    }
+    beam(...p(i),...p(i+1),z,.024,gold)
+  }
+  const orbit=rig.joint()
+  cone(0,-.153,0,.026,.153,.177,accent,10,orbit)
+  cone(0,0,0,.177,.153,.023,blue,10,orbit)
+  for(const a of [-1,1]){
+    box(a*.282,0,0,.557,.024,.021,gold,orbit)
+    box(a*.51,-.059,0,.121,.121,.122,a>0?ivory:gold,orbit)
+  }
+  rig.animate(t=>rig.put(orbit,rig.root,x,h,z,.814*t,0,.16))
+}
+
+export function musicCase(g){
+  const {box,beam,wall,cone}=g
+  // Small gilt lunettes, recessed panels and the felt strip behind the keys.
+  for(const a of [-1,1]){
+    const x=1.799*a
+    wall(x,1.951,-.111,1.103,1.206,gold)
+    wall(x,1.99,-.117,1.036,1.126,ink)
+    wall(x,2.042,-.121,.944,1.021,wood)
+    for(const s of [-1,1]){
+      beam(x+s*.36,2.53,x,2.946,-.132,.038,gold)
+      beam(x+s*.36,2.53,x,2.145,-.132,.038,gold)
+    }
+    for(let i=0;i<5;i++){
+      const u=x+(i-2)*.084,b=.13+.067*(2-Math.abs(i-2))
+      wall(u,2.535-b*.5,-.137,.04,b,ivory)
+    }
+    box(a*2.35,.067,-.322,.204,1.391,.277,wood)
+    for(let i=0;i<3;i++)box(a*2.35,.184+i*.575,-.322,.232,.054,.314,gold)
+    box(a*1.126,2.031,-.162,.082,1.168,.147,oak)
+    box(a*1.126,3.201,-.162,.114,.125,.184,gold)
+    box(a*.809,3.162,-.348,.043,.367,.056,gold)
+    box(a*.809,3.467,-.219,.043,.055,.304,gold)
+  }
+  box(0,1.47,-.932,5.28,.032,.048,gold)
+  box(0,1.673,-.129,4.914,.087,.054,0xab2841)
+  box(0,3.285,-.13,5.144,.047,.05,gold)
+  box(0,3.162,-.381,1.91,.094,.132,oak)
+  box(0,3.136,-.386,1.826,.029,.084,ivory,2)
+  g.light(0,2.827,-.515,1.976,0xffbc66,.63)
+  box(0,2.08,-.222,.018,1.088,.032,oak)
+  for(const a of [-1,1])cone(a*1.09,2.093,-.388,.069,.17,.02,gold,6)
+}
+
+export function writingSet(g,cylinder,x,y,z){
+  const {box,wall}=g
+  box(x,y,z,.83,.038,.51,wood)
+  for(const side of [-1,1])box(x,y+.037,z+side*.237,.821,.054,.032,gold)
+  cylinder(x-.14,y+.045,z,.126,.163,0x243766,8)
+  cylinder(x-.14,y+.205,z,.082,.047,gold)
+  for(let i=0;i<7;i++){
+    box(x-.126+i*.04,y+.228+i*.065,z,.029,.085,.027,ivory)
+    wall(x-.111+i*.04,y+.238+i*.065,z-.018,.03+.146*sin(i*PI/6),.079,i%2?0x35b9ae:blue)
+  }
+  for(let i=0;i<2;i++)box(x+.198,y+.054+i*.031,z,.29,.025,.338,ivory)
+  box(x+.239,y+.109,z-.042,.109,.016,.112,0xa62932)
+}

@@ -5,14 +5,14 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
   function orb(x,y,z,r,color,n=9){
     for(let i=0;i<6;i++)cone(x,y-r*cos(PI*i/6),z,r*sin(PI*i/6),r*(cos(PI*i/6)-cos(PI*(i+1)/6)),r*sin(PI*(i+1)/6),color,n)
   }
-  function pumpkin(x,z,r){
+  function pumpkin(x,z,r,base=0){
     for(let i=0;i<7;i++){
       const a=i*PI*2/7
-      cone(x+cos(a)*r*.52,0,z+sin(a)*r*.52,.24*r,.68*r,.54*r,i%2?0xf7750b:0xec4e0c,6)
-      cone(x+cos(a)*r*.52,.68*r,z+sin(a)*r*.52,.54*r,.61*r,.16*r,i%2?0xfa8616:0xff9f14,6)
+      cone(x+cos(a)*r*.52,base,z+sin(a)*r*.52,.24*r,.68*r,.54*r,i%2?0xf7750b:0xec4e0c,6)
+      cone(x+cos(a)*r*.52,base+.68*r,z+sin(a)*r*.52,.54*r,.61*r,.16*r,i%2?0xfa8616:0xff9f14,6)
     }
-    box(x,r*.84,z,.19*r,.78*r,.19*r,0x598134)
-    box(x+r*.27,r*1.45,z,r*.55,.11*r,.28*r,0x83a635)
+    box(x,base+r*.84,z,.19*r,.78*r,.19*r,0x598134)
+    box(x+r*.27,base+r*1.45,z,r*.55,.11*r,.28*r,0x83a635)
   }
   function flower(x,y,z,r,col){
     box(x,y,z,.086,r,.084,0x378b58)
@@ -49,12 +49,12 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
     for(const a of [-1,1])box(x+a*1.26,.1,z,.65,.67,.67,0x674035)
   }
   for(const a of [-1,1]){
-    for(const [x,z,r] of [[5.315,5.85,.69],[5.514,15.08,.7],[5.351,24.442,.69],[24.9,6.65,1.05],[29.6,20.689,.85],[35.423,34.49,.95]]){
+    for(const [x,z,r] of [[5.315,5.85,.69],[5.215,14.61,.64],[4.13,7.943,.63],[24.9,6.65,1.05],[29.6,20.689,.85],[35.423,34.49,.95]]){
       if(s===0){
         box(a*x,.035,z,1.62,.47,1.03,0x8a4432)
         for(let i=0;i<10;i++)flower(a*x+1.52*(rand()-.5),.51,z+.93*(rand()-.5),r*(.8+rand()),pick([0xff72b2,0xffcfda,0xe44974,0xfff690]))
       }else if(s===1){
-        if(z!==15.08)parasol(a*x,z,r*1.95)
+        if(z!==14.61)parasol(a*x,z,r*1.95)
       }else if(s===2){
         pumpkin(a*x,z,r)
         pumpkin(a*x+a*r,z-.73*r,r*.58)
@@ -81,7 +81,7 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
         const u=a*(29+j%2*1.79),v=6.9+Math.floor(j/2)*1.61
         box(u,.05,v,1.73,1.27,1.51,0xd88c2e)
         for(const k of [-1,1])box(u+.47*k,.04,v,.094,1.34,1.54,0x77402c)
-        pumpkin(u,v,j%2?.74:1.04)
+        pumpkin(u,v,j%2?.537:.663,1.317)
       }
     }else{
       for(let j=0;j<26;j++){

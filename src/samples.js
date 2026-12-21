@@ -39,7 +39,8 @@ export const samples={
     rain:[16.18,12.0],
     gust:[28.29,16.0],
     stream:[44.4,1.0],
-    crickets:[45.51,9.0],
+    pane:[45.51,9.0],
+    crickets:[54.62,9.0],
   },
   piano:{
     p24:[0.07,4.0],
