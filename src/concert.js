@@ -2,7 +2,7 @@ import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} f
 import {readMidi} from './midi.js'
 import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
 import {entranceDuration,performancePhase} from './grand.js'
-import {castleRoute,inHall} from './castleMap.js'
+import {castleRoute,sharesRecital} from './castleMap.js'
 
 const $=id=>document.getElementById(id)
 
@@ -171,7 +171,7 @@ export function concert(enable,redraw,resume){
     if(!automatic)resume()
     else if(canHear && audio?.enabled)frame(true,false,audio)
   }
-  const inRoom=()=>hall?inHall(castleRoute(location.hash.slice(1))?.id):location.hash==='#projects/piano'
+  const inRoom=()=>hall?sharesRecital(castleRoute(location.hash.slice(1))?.id):location.hash==='#projects/piano'
   document.addEventListener('visibilitychange',()=>{
     if(running && audio)queue()
   })

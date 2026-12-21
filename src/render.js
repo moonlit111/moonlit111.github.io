@@ -5,7 +5,7 @@ import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
 import {city} from './model.js'
 import {actorBase} from './actors.js'
-import {castleRooms,castleScale,inHall,cutDepth} from './castleMap.js'
+import {castleRooms,castleScale,sharesRecital,cutaway,cutDepth} from './castleMap.js'
 
 // Both passes fetch the same pose so a moving hand casts a moving shadow.
 const joints = `
@@ -118,7 +118,7 @@ float hash(vec2 p){
   return fract((a.x+a.y)*a.z);
 }
 void main(){
-  if(gl_FragCoord.z<nearCut || (kind==31 && p.y<cut))discard;
+  if((houseId==${cutaway} && gl_FragCoord.z<nearCut) || (kind==31 && p.y<cut))discard;
   if(mirror && (p.y<.04 || kind==4 || kind==7 || kind==8 || kind==36))discard;
   vec3 c=col;
   float x=abs(p.x), z=p.z;
@@ -344,7 +344,7 @@ void main(){
     float side=smoothstep(14.,21.,abs(p.x))+smoothstep(32.,39.,p.z)+smoothstep(2.,9.,-p.z);
     if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
   }
-  int targetId=!inside && kind==42?9:houseId;
+  int targetId=!inside && kind==42?9:houseId==${cutaway}?0:houseId;
   if(houseId>0 && (inside||houseId<16) && houseId==selected)c=c*1.17+vec3(46,27,6);
   bool lit=luminous || kind==28 || kind==29 || kind==9 || kind==19 || kind==26;
   // The blue channel distinguishes water, ice and visible emitters.
@@ -628,7 +628,7 @@ export function renderer(canvas){
   }
   function load(index,image,room=null){
     inside=!!room
-    hall=inHall(room)
+    hall=sharesRecital(room)
     gl.useProgram(main)
     gl.uniform1i(at(main,'inside'),inside)
     gl.uniform1i(at(main,'hall'),hall)
@@ -865,5 +865,5 @@ export function renderer(canvas){
     }
     requestAnimationFrame(poll)
   }
-  return {limit,resize,load,draw,hit,capture,greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
+  return {limit,resize,load,draw,hit,capture,greet:(id,t)=>actors?.greet?.(id,t),get actors(){return actors},get walkers(){return actors?.walkers},get lid(){return lid}}
 }

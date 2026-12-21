@@ -5,6 +5,11 @@ body{background:#12102d;overflow:hidden}
 main,#world,#world canvas{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
 main{isolation:isolate;user-select:none;-webkit-user-select:none}
 #world{touch-action:none;cursor:grab;background:#201940 var(--sky) center/cover}
+#dialogue{position:absolute;top:0;left:0;pointer-events:none;max-width:min(16em,calc(100% - 20px));padding:6px 11px 7px;font:18px/1.26 var(--pixel);text-align:center;text-wrap:balance;color:#35203a;background:#fff2c7;border:2px solid #f6bd65;border-radius:6px;box-shadow:0 0 0 2px #321931,0 4px 0 2px #1c10257a,inset 0 2px #fffbea}
+#dialogue:after{content:"";position:absolute;left:var(--tail);bottom:-7px;width:10px;height:10px;background:#fff2c7;border:solid #f6bd65;border-width:0 2px 2px 0;box-shadow:2px 2px #321931;transform:translateX(-50%) rotate(45deg)}
+#dialogue.below:after{top:-7px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
+.flying #dialogue,.travel #dialogue,body:has(#panel[open],#recital:not([hidden]),#castle-map:not([hidden])) #dialogue{display:none}
+@media(max-width:630px){#dialogue{font-size:15px;padding:5px 8px}}
 #world:active{cursor:grabbing}
 canvas,.brand img{image-rendering:pixelated;display:block}
 #world:focus{outline:none}
@@ -375,16 +380,20 @@ header{z-index:3}
 #castle-map[hidden],#castle-open[hidden],#project-list[hidden],#castle-actions[hidden],#recital[hidden],#instrument[hidden],#restore[hidden],#piano-play[hidden]{display:none}
 #castle-open{padding:7px 13px;font-size:20px;gap:12px}
 #castle-open:after{content:none}
+#castle-open small{color:var(--gold);font-size:.77em}
 #castle-open span{font-size:13px}
 #castle-open[aria-expanded=true]{background:#634068}
 .castle #street-tools{z-index:3}
-#castle-map{position:absolute;top:calc(100% + 13px);left:0;display:grid;grid-template-columns:repeat(2,1fr);width:min(345px,100vw - 2 * var(--pad));max-height:calc(100dvh - 99px);overflow:auto;gap:3px;padding:8px}
+#castle-map{position:absolute;top:calc(100% + 13px);left:0;display:grid;grid-template-columns:repeat(2,1fr);width:min(414px,100vw - 2 * var(--pad));max-height:calc(100dvh - 99px);overflow:auto;gap:3px;padding:8px}
 #castle-map a{display:flex;gap:7px;align-items:center;font-size:17px;white-space:nowrap;padding:8px 5px}
-#castle-map canvas{width:26px;height:26px}
+#castle-map canvas{width:24px;height:24px}
+#castle-map small{font-size:.77em;color:var(--gold)}
+@media(max-width:460px){#castle-map a{gap:4px}#castle-map canvas{width:19px;height:19px}}
+@media(max-width:374px){#castle-map canvas{display:none}#castle-open{font-size:14px}}
 #castle-map a:hover,#castle-map [aria-current],#castle-actions button.active,#castle-actions button:hover{color:#fff4c0;background:#614060;box-shadow:inset 0 0 0 1px #d3995c}
 #castle-actions{position:absolute;bottom:4.6vh;left:50%;transform:translateX(-50%);padding:4px;gap:2px;white-space:nowrap}
 #castle-actions button{font-size:18px;padding:9px 13px}
-#castle-actions button[data-action="6"]{color:#fff1cb;background:#763b56}
+#castle-actions button:is([data-action="6"],[data-action="95"]){color:#fff1cb;background:#763b56}
 .flying :is(#castle-actions,#recital){visibility:hidden}
 #recital{position:absolute;left:var(--pad);top:calc(6vh + 63px);width:min(334px,100vw - 2 * var(--pad));padding:10px 14px;z-index:2;max-height:calc(100dvh - 175px);overflow:auto}
 #recital #instrument{padding:0;margin:0;width:100%;border:0;font-size:15px}
@@ -410,6 +419,10 @@ header{z-index:3}
   .castle #timepiece{bottom:16px;flex-direction:row}
 }
 @media(max-width:470px){
+  #castle-open small{display:none}
+  #castle-open{font-size:14px;padding:4px 5px}
+  .castle #street-tools a#leave{padding:5px 4px;font-size:14px}
+  #castle-actions:has(button:nth-child(6)){display:grid;grid-template-columns:repeat(3,1fr)}
   #castle-actions button{font-size:15px;padding:9px 6px}
   #castle-actions{padding:2px}
   .castle #phase,.castle #clock i{display:none}
@@ -419,7 +432,9 @@ header{z-index:3}
   #recital{top:66px}
 }
 @media(max-width:375px){
-  .castle #clock canvas{display:none}
+  .castle #clock canvas,#castle-open span{display:none}
+  #castle-open{font-size:13px}
+  .castle #street-tools a#leave{font-size:13px}
   #castle-actions button{font-size:14px;padding:8px 4px}
   #castle-map a{padding:8px 2px;gap:3px;font-size:14px}
 }

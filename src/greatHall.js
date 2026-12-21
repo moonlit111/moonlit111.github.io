@@ -1,5 +1,6 @@
 import {orrery,writingSet} from './interiors.js'
-import {makeRide} from './pelican.js'
+import {cutaway} from './castleMap.js'
+import {miniatureRide} from './pelican.js'
 import {grandPiano} from './grand.js'
 
 export function hall(scene){
@@ -31,7 +32,7 @@ export function hall(scene){
       if(j%2===0)ring(a*12.36,.035,j*2,.64,.046,shadow,true,0,8)
     }
   }
-  for(let z of [-11.61,7.16]){
+  for(let z of [-12.05,7.16]){
     for(const [r,d,h,c] of [[3.86,3.86,.122,ink],[3.74,.12,.139,gilt],[3.48,.052,.141,brass],[3.16,3.16,.15,deep],[3.08,.06,.162,gilt],[2.27,.06,.164,gilt]]){
       ring(0,h,z,r,d,c,true,0,64)
     }
@@ -73,7 +74,7 @@ export function hall(scene){
     for(let k of [8.733,9.026,14.472,14.722]){
       box(a*18.54,k,15.26,13.742,.151,.269,k===9.026||k===14.722?brass:oak)
     }
-    for(let j=0;j<3;j++)candle(a*(3.18+.41*j),.122,13.87,.794+.39*j,j===2?1.2:0)
+    for(let j=0;j<3;j++)candle(a*(3.18+.41*j),.016,13.87,.794+.39*j,j===2?1.2:0)
     light(a*4.14,3.226,13.43,6.6,0xff8b42,1.11)
   }
   for(let [i,c] of [ink,ledge,brass,ink,stone,gilt,0x36317e].entries()){
@@ -85,7 +86,7 @@ export function hall(scene){
 
   // A succession of transverse ribs springs from the exterior buttresses.
   // Their open centres expose the full height of the nave in the cutaway.
-  for(const a of sides){
+  interactive(cutaway,()=>{for(const a of sides){
     local(a*26,0,-a*PI/2,()=>{
       for(let j=0;j<4;j++){
         const x=-12.75+j*8.5,H=21.36+2.46*a*-x/17
@@ -145,7 +146,7 @@ export function hall(scene){
         light(x,h+1.026,z,6.993,0xffb447,1.733)
       }
     }
-  }
+  }})
 
   // Both wings terminate in the same continuous landing. The stairs pivot
   // about its front edge and never cross either the stage or the feast.
@@ -191,13 +192,18 @@ export function hall(scene){
       })
     }
 
-    const u=a*7.324
-    local(u,-6.89,PI/2,()=>{
-      table(0,0,15.89,2.246,1.35)
-      for(let s of sides)table(0,s*1.743,15.6,.763,.71)
+    const u=a*8.224
+    local(u,-7.12,PI/2,()=>{
+      table(0,0,15.04,2.246,1.35)
+      for(let s of sides)table(0,s*1.933,14.74,.763,.806)
+      for(let x of [-4.26,0,4.26])for(let [z,h,d] of [[0,1.13,1.648],[-1.933,.59,.56],[1.933,.59,.56]]){
+        box(x,.016,z,.185,h,d,edge,6)
+        box(x,.114,z,.241,.077,d+.064,brass)
+        box(x,h-.16,z,.313,.165,d+.086,oak)
+      }
     })
-    for(let j=0;j<7;j++){
-      const z=-13.64+j*2.258
+    for(let j=0;j<5;j++){
+      const z=-12.94+j*2.913
       if(j%3)candle(u,1.418,z,.814,0)
       else lamp(u,1.418,z)
       for(let b of sides){
@@ -209,19 +215,19 @@ export function hall(scene){
         }
         cylinder(x,1.433,z+.731,.138,.28,brass,7)
         cylinder(x,1.71,z+.731,.144,.037,milk,7)
-        if((j+(a*b+1)/2)%3===1)continue
+        if(j%2 && (j===1?b===a:b!==a))continue
         const n=(j+(b>0?3:0)+(a>0?2:0))%6
-        pupil(u+1.745*b,z,-b*PI/2,[8,6,3,0,7,4][n],[jade,navy,red,0x2969ab,0x7b335e,0x6e3697][n])
+        pupil(u+1.931*b,z,-b*PI/2,[8,6,3,0,7,4][n],[jade,navy,red,0x2969ab,0x7b335e,0x6e3697][n])
       }
     }
     // Clusters of floating lights frame the centre rather than filling it.
-    for(let j=0;j<38;j++){
-      const x=a*(4.71+rand()*5.92),z=-12.35+rand()*20.47,y=10.93+rand()*9.32
-      move(x,y,z,()=>candle(x,y,z,.568+rand()*.722,0),t=>[0,.293*sin(t+j*1.64+a),0])
+    for(let j=0;j<16;j++){
+      const x=a*(6.34+rand()*4.29),z=-12.35+rand()*20.47,y=10.93+rand()*9.32
+      interactive(cutaway,()=>move(x,y,z,()=>candle(x,y,z,.568+rand()*.722,0),t=>[0,.293*sin(t+j*1.64+a),0]))
     }
     for(const z of [-11,1])light(a*7.88,13.42,z,7.2,0xffb343,1.273)
     for(let j=0;j<2;j++){
-      const x=a*(5.638+j*3.496),z=-15.52
+      const x=a*(6.54+j*3.368),z=-15.52
       cylinder(x,.039,z,.49,.167,shadow)
       cylinder(x,.196,z,.228,1.53,brass)
       cone(x,1.694,z,.232,.518,.489,gilt)
@@ -319,7 +325,7 @@ export function library(scene){
     box(4.935,y+.059,z-.183,1.851,.035,.037,gilt)
   }
   pupil(-4.32,3.754,.148,7,red,0,5.678)
-  pupil(3.499,4.23,2.67,8,0x34559d,0,5.67)
+  pupil(1.866,4.23,2.67,8,0x34559d,0,5.67)
   table(.39,-1.811,6.684,2.414,1.375)
   for(let s of sides){
     for(let j=0;j<3;j++){
@@ -337,10 +343,10 @@ export function library(scene){
   }
   lamp(-2.373,1.45,-1.463)
   writingSet(g,cylinder,-.043,1.45,-1.076)
-  pupil(-1.289,.075,.1,3,0x27695e,.92)
-  stool(-1.31,.131,1.192,true)
-  pupil(4.206,-1.834,-1.57,8,0x723060,.94)
-  local(4.206,-1.834,-1.57,()=>stool(0,0,1.242,true))
+  pupil(-1.289,.224,.036,3,0x27695e,1.118)
+  local(-1.289,.406,PI+.036,()=>stool(0,0,1.192,true))
+  pupil(4.619,-1.834,-1.57,8,0x723060,1.118)
+  local(4.804,-1.834,PI-1.57,()=>stool(0,0,1.242,true))
   local(-5.63,-1.28,PI*.5,()=>{
     table(0,0,4.855,1.886,.691)
     box(0,.72,0,4.831,.222,1.877,0x125459)
@@ -350,8 +356,8 @@ export function library(scene){
     }
     for(let a of sides)box(a*1.747,1.083,.37,1.011,.788,.303,a===1?gilt:red)
   })
-  pupil(-5.421,-1.342,1.531,6,0x8a2e54,1.095)
-  reading(-4.84,1.396,-1.375,1.571,.793)
+  pupil(-5.099,-1.342,1.531,6,0x8a2e54,1.205)
+  reading(-4.31,1.566,-1.375,1.571,.793)
   for(let j=0;j<5;j++)tome(-5.421,.078+j*.259,1.879,books[j],1.307,.273*j)
   candle(-5.512,1.416,1.966,.612,1.198)
   for(let j=0;j<3;j++){
@@ -440,7 +446,7 @@ export function office(scene){
         if(j===9){
           interactive(5,()=>{
     box(-.55,1.654,-.863,1.66,1.697,.116,brass)
-            box(-.55,1.743,-.932,1.486,1.52,.048,0x8e2b51)
+            box(-.55,1.933,-.932,1.486,1.52,.048,0x8e2b51)
             ;['0010000000100','0111000001110','0111111111110','1111111111111','1111111111111','1110111110111','1110112110111','1111111111111','0111111111110','0011111111100'].forEach((row,j)=>{
               Array.from(row).forEach((value,i)=>{if(value!=='0')wall(-.55+(i-6)*.103,2.97-j*.109,-.976,.106,.112,value==='2'?0xee6b65:milk)})
             })
@@ -538,13 +544,7 @@ export function office(scene){
       cylinder(0,1.327,0,1.724,.206,edge,32)
       cylinder(0,1.521,0,1.698,.073,gold,32)
       cylinder(0,1.598,0,1.579,.064,royal,32)
-      let k=.291,pt=([x,y,z])=>[(x+.829)*k,1.696+y*k,z*k]
-      makeRide({t:.466,lift:0},{
-        box:(x,y,z,w,h,d,c)=>box(...pt([x,y,z]),w*k,h*k,d*k,c),
-        cone:(x,y,z,r,h,s,c,n)=>cone(...pt([x,y,z]),r*k,h*k,s*k,c,n),
-        face:(p,c,b)=>face(p.map(pt),c,b),
-        beam:(x,y,u,v,z,w,c)=>beam((x+.829)*k,1.696+y*k,(u+.829)*k,1.696+v*k,z*k,w*k,c)
-      })
+      miniatureRide(scene,1.696,.291)
       g.light(0,3,-1.354,3.991,0xffc655,1.319)
     })
   })

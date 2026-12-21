@@ -1,40 +1,41 @@
-import {pickId} from './castleMap.js'
+import {pickId,inTower,roofHeight} from './castleMap.js'
 import {resident,roomRig} from './residents.js'
 import {furniture} from './rooms.js'
 import {hall,library,office} from './greatHall.js'
-import {stairs,clocktower,observatory} from './towers.js'
+import {stairs,clocktower,observatory,tower} from './towers.js'
 import {alchemy,lounge,gallery,classroom} from './classrooms.js'
 
-const builders={hall,library,office,stairs,clocktower,observatory,alchemy,lounge,gallery,classroom}
-const woodwork={hall:6,library:4,office:1,stairs:7,clocktower:5,observatory:3,alchemy:2,lounge:6,gallery:7,classroom:4}
+const builders={hall,library,office,stairs,clocktower,observatory,tower,alchemy,lounge,gallery,classroom}
+const woodwork={tower:6,hall:6,library:4,office:1,stairs:7,clocktower:5,observatory:3,alchemy:2,lounge:6,gallery:7,classroom:4}
 
 export function makeCastle(id,g,scale,offset){
   const rig=roomRig(scale,offset)
-  if(id==='office'){
-    furnish(id,g,rig)
+  // Geometry, poses, pick IDs and lamps all share the same floor transform.
+  function place(name,x,y,z,yaw=0,size=1){
+    const root=rig.joint()
+    rig.animate(()=>rig.put(root,rig.root,x,y,z,yaw,0,0,size))
+    const interactive=(action,draw)=>g.interactive(pickId(name,action),draw)
+    g.section(x,y,z,yaw,size,()=>interactive(0,()=>furnish(name,{...g,interactive},{...rig,root})))
+  }
+  if(id==='office')furnish(id,g,rig)
+  else if(inTower(id)){
+    g.interactive(pickId('tower'),()=>furnish('tower',g,rig))
+    place('classroom',-13.6,0,0)
+    place('alchemy',13.6,0,0)
+    place('observatory',0,roofHeight,0)
   }else{
-    // One scene, one shared floor, one clock. The four side bays face
-    // inward. The orrery and portraits stand on the same rear gallery.
     furnish('hall',g,rig)
-    function place(name,x,y,z,yaw=0,size=1){
-      const root=rig.joint()
-      rig.animate(()=>rig.put(root,rig.root,x,y,z,yaw,0,0,size))
-      const interactive=(action,draw)=>g.interactive(pickId(name,action),draw)
-      g.section(x,y,z,yaw,size,()=>interactive(0,()=>furnish(name,{...g,interactive},{...rig,root})))
-    }
     place('stairs',0,0,0)
     place('clocktower',0,6.35,8.56,0,1.54)
-    place('library',-21.22,0,4.32,Math.PI/2,.762)
-    place('classroom',21.62,0,4.32,-Math.PI/2,.784)
-    place('lounge',-20.8,0,-9.24,Math.PI/2,.904)
-    place('alchemy',20.7,0,-9.24,-Math.PI/2,.852)
+    place('library',-20.19,0,-2.16,Math.PI/2,.894)
+    place('lounge',19.96,0,-2.06,-Math.PI/2,1.027)
     place('gallery',18.54,8.65,12.485,0,.669)
-    place('observatory',-18.54,8.65,13.6,0,.563)
   }
   return rig.finish()
 }
 
 function furnish(id,g,rig){
+  rig={...rig,zone:id}
   const move=(...args)=>g.articulated(rig,...args)
   const items=furniture(g,woodwork[id])
   const {box,cone,arch,wall,local,face,beam,rand,pick}=g
@@ -180,14 +181,14 @@ function furnish(id,g,rig){
       box(0,y+.15,-.36,.072,.014,.599,red)
     })
   }
-  function pupil(x,z,yaw,role,col,seat=.93,high=0,look=0){
+  function pupil(x,z,yaw,role,col,seat=.973,high=0,look=0){
     let node=rig.joint()
     rig.animate(()=>rig.put(node,rig.root,x,high,z,yaw))
     const pose=resident(g,rig,node,[0,0,0,seat],col,role)
     rig.animate((t,sky)=>{
       const phase=t*1.17+role+z+x,turn=Math.max(0,sin(phase*.53)),up=sky?.hour%6<.08?1:0
       const lift=seat?.22*Math.max(0,sin(phase)):0
-      pose(t,seat?[[-.364,1.492,-.927],[.36,1.48+lift,-.89+lift*.7]]:[[-.415,.979,-.19],[.46,1.079,-.25]],{lean:seat?.126:.02,nod:up?.25:seat?-.34+.13*turn:.083*sin(phase),look:look+.27*turn,sway:.037*cos(phase),tilt:.045*sin(phase),rise:.052*turn})
+      pose(t,seat?[[-.364,1.716,-.948],[.36,1.681+lift,-.93+lift*.7]]:[[-.415,.979,-.19],[.46,1.079,-.25]],{lean:seat?.126:.02,nod:up?.25:seat?-.34+.13*turn:.083*sin(phase),look:look+.27*turn,sway:.037*cos(phase),tilt:.045*sin(phase),rise:seat?.012*turn:.052*turn})
     })
   }
   function specks(w,h,d,n){

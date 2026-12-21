@@ -1,4 +1,4 @@
-import {castlePath,castleRooms,castleScale,destinations,pickId} from './castleMap.js'
+import {castlePath,castleRooms,castleScale,floors,destinations,pickId} from './castleMap.js'
 import {glyph} from './icons.js'
 
 const $=id=>document.getElementById(id)
@@ -13,12 +13,15 @@ export function castleView(id,w,h,base){
 export function castleNav(highlight,spell,say){
   const toggle=$('castle-open'),map=$('castle-map'),bar=$('castle-actions')
   let current
-  for(const [id,{icon,name}] of Object.entries(castleRooms)){
+  for(const [id,floor] of Object.entries(floors)){
+    const {icon,name}=castleRooms[id]
     const link=document.createElement('a'),canvas=document.createElement('canvas')
     canvas.width=canvas.height=18
     glyph(canvas,icon)
     link.href=castlePath(id)
-    link.append(canvas,name)
+    const label=document.createElement('small')
+    label.textContent=floor
+    link.append(canvas,label,name)
     link.onclick=()=>{
       expand(false)
       if(id===current)$('reset').click()
@@ -50,7 +53,9 @@ export function castleNav(highlight,spell,say){
     if(!current)return
     const room=castleRooms[id]
     $('leave').textContent=id==='hall'?'‹ 返回学院':'‹ 礼堂'
-    toggle.textContent=room.name
+    const floor=document.createElement('small')
+    floor.textContent=floors[id]
+    toggle.replaceChildren(floor,room.name)
     const arrow=document.createElement('span')
     arrow.textContent='▼'
     toggle.append(arrow)

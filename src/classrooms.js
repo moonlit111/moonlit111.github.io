@@ -62,9 +62,9 @@ export function classroom(scene){
     table(x,z,4.647,1.53)
     for(let b of sides){
       let u=x+1.141*b
-      local(u,z-1.412,PI,()=>stool(0,0,1.15,true))
+      local(u,z-1.811,0,()=>stool(0,0,1.15,true))
       const a=(s>0?1:0)+2*i+(b>0?4:0)
-      if(a!==4&&a!==3)pupil(u,z-1.411,PI-.103*b,[8,3,7,6,8,0,4,7][a],books[a%6])
+      if(a!==4&&a!==3)pupil(u,z-1.625,PI-.043*b,[8,3,7,6,8,0,4,7][a],books[a%6],1.118)
       reading(u,1.425,z-.137,.094*s,.764)
       if(b===s)writingSet(g,cylinder,u+.495,1.45,z+.456)
       else tome(u+.211,1.421,z+.421,books[a%6],.729,.18)
@@ -72,7 +72,7 @@ export function classroom(scene){
     candle(x,1.442,z+.253,.522,1.023)
   }
   pupil(-1.63,3.883,.124,8,0x642b6c,0,.426)
-  interactive(4,()=>portal(scene,6.827,-2.865))
+  interactive(6,()=>portal(scene,6.827,-2.865))
   for(let i=0;i<4;i++){
     const x=(i-1.5)*3.227
     move(x,6.028,-1.811,()=>candle(x,6.028,-1.811,.652),t=>[0,.385*sin(t+x)])
@@ -209,8 +209,8 @@ export function lounge(scene){
   }
   sofa(-3.247,-1.048,PI/2,0x106364)
   sofa(.163,1.673,0,0x92253c)
-  pupil(.442,1.446,-.17,0,0x264388,1.082)
-  pupil(-3.081,-1.199,1.503,8,0x934166,1.079)
+  pupil(.294,1.179,-.094,0,0x264388,1.221)
+  pupil(-2.713,-1.199,1.503,8,0x934166,1.221)
   interactive(2,()=>{
     table(.106,-1.216,3.567,2.718,1.308)
     box(.135,1.365,-1.189,2.421,.193,2.418,0xbc7138)

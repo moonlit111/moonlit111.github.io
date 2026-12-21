@@ -183,3 +183,14 @@ export function makeRide({t,lift},g){
   beam(hand,3+v,hand+.28,3.98+v,-.52,.083,wood)
   ball(hand+.28,3.98+v,-.52,.19,.19,.195,blue)
 }
+
+// A tabletop version of the same bicycle that takes off from the spire.
+export function miniatureRide({box,cone,face,beam},height,k){
+  const pt=([x,y,z])=>[(x+.829)*k,height+y*k,z*k]
+  makeRide({t:.466,lift:0},{
+    box:(x,y,z,w,h,d,c)=>box(...pt([x,y,z]),w*k,h*k,d*k,c),
+    cone:(x,y,z,r,h,s,c,n)=>cone(...pt([x,y,z]),r*k,h*k,s*k,c,n),
+    face:(p,c,b)=>face(p.map(pt),c,b),
+    beam:(x,y,u,v,z,w,c)=>beam((x+.829)*k,height+y*k,(u+.829)*k,height+v*k,z*k,w*k,c)
+  })
+}

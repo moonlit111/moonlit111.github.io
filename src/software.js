@@ -1,6 +1,6 @@
 import {actorBase} from './actors.js'
 import {city} from './model.js'
-import {inHall,cutDepth} from './castleMap.js'
+import {inHall,cutaway,cutDepth} from './castleMap.js'
 
 // A small orthographic z-buffer for browsers with hardware graphics disabled.
 // Reuse the mesh for navigation and refresh slow daylight changes at low cost.
@@ -45,6 +45,8 @@ export function software(canvas){
     for(const m of show?.ride?[mesh,show.ride]:[mesh])for(let i=0;i<m.length;i+=21){
       const joint=m[i+6]>=actorBase?(m[i+6]-actorBase)*16:-1
       const k=joint>=0?48:m[i+6]%100
+      const code=joint>=0?poses[joint+12]:!inside&&k===42?9:Math.floor(m[i+6]/100)
+      const clip=code===cutaway?near:-Infinity
       if(k===31 && m[i+1]<show.cut)continue
       for(let j=0;j<3;j++){
         const a=i+7*j
@@ -77,9 +79,9 @@ export function software(canvas){
         if(f<0||g<0||f+g>1)continue
         const z=d[0]+f*(d[1]-d[0])+g*(d[2]-d[0])
         const id=x+y*w
-        if(z>=near && z<zBuffer[id]){
+        if(z>=clip && z<zBuffer[id]){
           pixels[id]=rgb
-          ids[id]=joint>=0?poses[joint+12]:!inside&&k===42?9:Math.floor(m[i+6]/100)
+          ids[id]=code===cutaway?0:code
           zBuffer[id]=z
         }
       }
@@ -90,5 +92,5 @@ export function software(canvas){
       ctx.fillRect(0,0,w,h)
     }
   }
-  return {load,resize,draw,greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
+  return {load,resize,draw,greet:(id,t)=>actors?.greet?.(id,t),get actors(){return actors},get walkers(){return actors?.walkers},get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
 }

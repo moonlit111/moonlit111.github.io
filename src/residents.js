@@ -2,6 +2,7 @@ import {sequence} from './activity.js'
 import {actorBase,place} from './actors.js'
 
 const {sin,cos,hypot}=Math
+export const speakerBase=100
 export const clamp=x=>Math.min(1,Math.max(0,x))
 export const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 export const mix=(a,b,u)=>a+(b-a)*u
@@ -13,11 +14,17 @@ export function arc(a,b,t,h){
 // A room, its work surfaces and their occupants share one hierarchy.
 // Animated geometry is authored at the joint origin in unscaled room units.
 export function roomRig(scale,offset){
-  const nodes=[],steps=[],picks=[]
+  const nodes=[],steps=[],picks=[],speakers=[]
   let data
   function joint(material=0,pick=0){
     picks.push(pick)
     return actorBase+nodes.push(material)-1
+  }
+  // Assign the whole figure, including articulated fingers, one pick target.
+  function speaker(base,head,role,zone){
+    const id=speakerBase+speakers.length
+    speakers.push({id,head,role,zone})
+    picks.fill(id,base-actorBase)
   }
   const root=joint()
   const put=(...args)=>place(data,...args)
@@ -38,15 +45,15 @@ export function roomRig(scale,offset){
       for(const run of steps)run(t,sky,weather)
       return data
     }
-    return {data,update}
+    return {data,update,speakers}
   }
-  return {root,frame,joint,put,stretch,animate:fn=>steps.push(fn),finish}
+  return {root,frame,joint,speaker,put,stretch,animate:fn=>steps.push(fn),finish}
 }
 
 const ink=0x221829,cream=0xffefcf,brass=0xffb14e
 // Two articulated sleeves meet at an outward-pointing elbow. Fingers stay
 // registered to the work surface while the shoulders follow the torso.
-function arm(g,rig,side,skin,tint){
+function arm(g,rig,side,skin,tint,mobile,seated){
   const {box}=g,{joint,put,stretch}=rig
   const upper=joint(),fore=joint(),hand=joint()
   box(0,-.139,-.5,.28,.278,1.15,tint,upper)
@@ -65,12 +72,13 @@ function arm(g,rig,side,skin,tint){
     const [x,y,z]=end
     const d=hypot(x-start[0],y-start[1],z-start[2])
     const bend=Math.sqrt(Math.max(.004,.56**2-(d/2)**2))
-    const elbow=[mix(start[0],x,.47)+side*bend*(.45+.39*lift),
-      Math.max(Math.min(y,start[1])-.23,mix(start[1],y,.45)-bend*.83),
+    const elbow=[mix(start[0],x,.47)+side*bend*((mobile?.105:.45)+.39*lift),
+      seated?1.586:Math.max(Math.min(y,start[1])-.23,mix(start[1],y,.45)-bend*.83),
       mix(start[2],z,.47)+bend*.28-.31*lift]
     segment(upper,parent,start,elbow)
-    segment(fore,parent,elbow,end)
-    put(hand,parent,x,y,z,Math.atan2(x-elbow[0],elbow[2]-z),.13)
+    const reach=mobile?smooth((-z-.72)/.55):0
+    segment(fore,parent,elbow,[x,y+.067*reach,z+.114*reach])
+    put(hand,parent,x,y,z,(1-reach)*Math.atan2(x-elbow[0],elbow[2]-z),.13-.19*reach)
   }
 }
 
@@ -83,35 +91,40 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
   const cap=(y,r,h,rt,col,m=head)=>cone(0,y,.01,r,h,rt,col,10,m)
   const sides=[-1,1]
   const shoe=role===1?joint():0
-  const arms=sides.map(a=>arm(g,rig,a,skin,tint))
+  const arms=sides.map(a=>arm(g,rig,a,skin,tint,mobile,rig.zone&&seat))
   const legs=[]
   for(const a of sides){
     if(mobile){
       const thigh=joint(),shin=joint(),boot=joint()
-      box(0,-1,0,.267,1.05,.277,0x31244b,thigh)
+      box(0,-1,0,.267,1.035,.162,0x31244b,thigh)
       box(0,-1,0,.212,1.09,.227,0x263050,shin)
-      box(0,-.205,-.08,.303,.214,.493,ink,boot)
-      box(0,-.055,-.14,.316,.065,.237,brass,boot)
+      box(0,-.205,-.018,.303,.214,.374,ink,boot)
+      box(0,-.055,-.089,.316,.065,.215,brass,boot)
       legs.push((waist,stride,lift,sit,pedal)=>{
-        const u=a*.205,ankle=.242+lift,forward=stride+.475*sit
-        const kneeZ=-.5*stride-.48*sit-.23*lift,kneeY=mix((waist+ankle)*.5,waist-.025,sit)
+        const u=a*.2,forward=stride+(a<0?1.034:.829)*sit
+        const angle=a<0?pedal:0
+        const ankle=.205+lift+sit*(a<0?.056+.81*sin(angle):0)
+        const kneeZ=-.5*stride-.814*sit-.42*Math.max(0,lift)
+        const kneeY=mix((waist+ankle)*.5,waist+.078,sit)
         const segment=(node,y,z,dy,dz)=>{
           put(node,base,u,y,z,0,Math.atan2(-dz,-dy))
           stretch(node,1,hypot(dy,dz))
         }
         segment(thigh,waist,0,kneeY-waist,kneeZ)
         segment(shin,kneeY,kneeZ,ankle-kneeY,-forward-kneeZ)
-        put(boot,base,u,ankle,-forward,0,a<0?pedal:0)
+        put(boot,base,u,ankle,-forward,0,angle)
       })
       continue
     }
-    const u=a*.2,bend=seat?-.46:0
+    const u=a*.2,bend=seat?(rig.zone?-.619:-.46):0
     const foot=shoe && a===-1?shoe:base
     const heel=foot===base?0:bend+.164
-    box(u,.08,bend-.08-heel,.31,.23,.49,ink,foot)
+    const rug=rig.zone==='alchemy'||seat&&['classroom','lounge','library'].includes(rig.zone)
+    const sole=rig.zone?(rug?.092:.013):.08
+    box(u,sole,bend-.08-heel,.31,.31-sole,.49,ink,foot)
     box(u,.21,bend-.15-heel,.32,.081,.23,brass,foot)
     box(u,.28,bend,.23,Math.max(.09,hip-.19),.25,0x303052,base)
-    if(seat)box(u,hip-.04,-.24,.26,.23,.73,0x412b50,base)
+    if(seat)box(u,hip-.04,rig.zone?bend/2:-.24,.26,rig.zone?.206:.23,rig.zone?-bend+.211:.73,0x412b50,base)
   }
   cap(-.08,.54,.73,.375,tint,body)
   cap(.035,.536,.058,.523,brass,body)
@@ -172,11 +185,12 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
     for(const a of sides)box(0,1.14-a*.036,.245,a>0?.047:.15,a>0?.18:.054,.09,cream,head)
   }
 
+  rig.speaker(base,head,role,mobile?'stage':rig.zone)
   // Hands are specified from left to right in the work surface's X axis.
   const c=cos(yaw),s=sin(yaw)
   const templeSide=role===8?1:-1
   const blinks=sequence(60+role,roll=>({duration:2.16+roll()*3.64,double:roll()<.19}))
-  return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0,stride=0,step=0,sit=0,scratch=0}={})=>{
+  return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0,feet,stride=0,step=0,sit=0,scratch=0}={})=>{
     // Recoil, rub the temple twice, then reach back for the missed chord.
     const lift=smooth((scratch-.13)/.24)*smooth((.95-scratch)/.22)
     const rub=sin((scratch-.38)*32)*smooth((scratch-.35)/.09)*smooth((.78-scratch)/.09)
@@ -191,7 +205,10 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
     }
     const t=time+role*1.61,up=hip+rise+.014*sin(t*2.55+.48*sin(t*.77))
     put(base,frame,x,0,z,yaw)
-    legs.forEach((pose,i)=>pose(up,sides[i]*stride,Math.max(0,sides[i]*step),sit,pedal))
+    legs.forEach((pose,i)=>{
+      const [forward,height]=feet?.[i]??[sides[i]*stride,Math.max(0,sides[i]*step)]
+      pose(up,forward,height,sit,pedal)
+    })
     if(shoe)put(shoe,base,0,0,-.296,0,pedal)
     put(body,base,sway,up,-shift,0,-lean)
     put(head,body,0,.785,0,look+.047*sin(t*1.13),lean+nod+.027*cos(t*2),tilt+.034*sin(t*1.7))
