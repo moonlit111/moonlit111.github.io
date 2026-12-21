@@ -1,8 +1,19 @@
-import {roles,seats} from './rooms.js'
+import {windowDirection} from './clock.js'
+import {surfaceLight,localLights} from './illumination.js'
+import {layers,reflector,sceneCache} from './sceneCache.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
 import {city} from './model.js'
 
+// Both passes fetch the same pose so a moving hand casts a moving shadow.
+const joints = `
+uniform highp sampler2D poses;
+vec3 transformJoint(int j,vec3 point){
+  vec4 q=vec4(point,1.);
+  return vec3(dot(texelFetch(poses,ivec2(0,j),0),q),
+              dot(texelFetch(poses,ivec2(1,j),0),q),
+              dot(texelFetch(poses,ivec2(2,j),0),q));
+}`
 const vert = `#version 300 es
 layout(location=0) in vec3 point;
 layout(location=1) in vec3 paint;
@@ -10,9 +21,7 @@ layout(location=2) in float surface;
 uniform vec3 rightAxis,upAxis,depthAxis,origin;
 uniform vec4 lens;
 uniform float time,hour;
-uniform highp sampler2D poses;
-uniform vec3 seated;
-uniform int activity;
+${joints}
 out vec3 p,col;
 flat out int kind,houseId;
 void main(){
@@ -27,46 +36,14 @@ void main(){
     vec2 center=vec2(0.,2.8+.71*18.3);
     p.xy=center+mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(p.xy-center);
   }
-  if(activity>=0 && kind>=32 && kind<=41){
-    bool opponent=activity==6 && p.z>26.84;
-    vec3 seat=opponent?vec3(2.14,6.048,37.68):seated;
-    float u=time+(opponent?3.1:0.);
-    bool rightHand=kind==33||kind==39;
-    float beat=sin(u*5.6+(rightHand?0.:2.12));
-    if(kind==32 || kind==35){
-      float glance=.165*sin(u*1.13)+.081*sin(u*.5);
-      if(activity==7)glance+=.33*cos(time*.91);
-      if(kind==35)p.y=mix(p.y,seat.y,.92*smoothstep(.987,1.,cos(u*1.653)));
-      p.xz=seat.xz+mat2(cos(glance),sin(glance),-sin(glance),cos(glance))*(p.xz-seat.xz);
-      p.y+=.051*sin(u*1.65)+.043*sin(u*3.46)*float(activity==1);
-    }else if(kind==33||kind==34){
-      if(activity==0){
-        float reach=.5+.5*sin(u*1.75);
-        p.y+=.56*sin(reach*3.14159);
-        p.x+=.35*reach;
-        p.z+=rightHand?.97*reach:.18*reach;
-      }else if(activity==1){
-        p.y+=.17*beat+.049;
-        p.x+=.175*sin(u*2.4);
-      }else if(activity==6){
-        float play=smoothstep(-.12,.84,sin(u))*float(rightHand);
-        p.y+=.37*sin(play*3.14);
-        p.z+=(opponent?-1.:1.)*play*1.69;
-      }else if(activity==7){
-        p.x+=.183*sin(u*3.5);
-        p.z+=.148*cos(u*5.);
-      }else{
-        p.y+=.11*sin(u*(activity==5?4.3:8.4)+float(kind)*2.76);
-        p.x+=.125*sin(u*1.9);
-      }
-    }else if(kind==39||kind==40){
-      p.y-=.183*smoothstep(.57,.91,-beat);
-    }else if(kind==41){
-      float a=fract(time*.427);
-      vec2 q=mix(vec2(-.85,-1.15),vec2(.95,-.58),1.-abs(a*2.-1.));
-      q.y+=.45*(1.-abs(fract(a*3.)*2.-1.));
-      p.xz+=4.*mat2(.9759,-.2182,.2182,.9759)*q;
-    }
+  if(kind>=43 && kind<=46){
+    vec2 d=p.xz-vec2(0.,13.);
+    float a=atan(d.y,d.x);
+    vec2 dir=vec2(cos(floor(a/.785398+.5)*.785398),sin(floor(a/.785398+.5)*.785398));
+    float t=fract(time*.94+float(kind-43)*.25+dir.x*.29);
+    p.xz+=dir*1.42*t;
+    p.y+=1.75*t-2.81*t*t;
+    kind=2;
   }
   if(kind==19)p.y+=.32*sin(time*1.6)+.36*sin(time*1.25+p.x*1.24+p.z);
   if(kind==26){
@@ -75,12 +52,10 @@ void main(){
   }
   if(surface>=1000.){
     int j=int(surface)-1000;
-    vec4 q=vec4(point,1.);
-    p=vec3(dot(texelFetch(poses,ivec2(0,j),0),q),
-           dot(texelFetch(poses,ivec2(1,j),0),q),
-           dot(texelFetch(poses,ivec2(2,j),0),q));
-    houseId=int(texelFetch(poses,ivec2(3,j),0).x);
-    kind=48;
+    p=transformJoint(j,point);
+    vec2 meta=texelFetch(poses,ivec2(3,j),0).xy;
+    houseId=int(meta.x);
+    kind=meta.y==2.?2:48;
   }
   vec3 v=p-origin;
   gl_Position=vec4(vec2(dot(rightAxis,v),dot(upAxis,v))*lens.xy+lens.zw,dot(depthAxis,v)/135.,1.);
@@ -90,9 +65,18 @@ const shadowVertex=`#version 300 es
 layout(location=0) in vec3 point;
 layout(location=2) in float surface;
 uniform vec2 shear;
+uniform bool inside,castActors;
+out vec3 caster;
+${joints}
 void main(){
-  gl_Position=vec4((point.xz-vec2(0.,27.)+shear*point.y)/68.,-point.y/65.,1.);
-  if(surface>=1000. || int(surface)%100>=8)gl_Position=vec4(2.,2.,2.,1.);
+  vec3 p=point;
+  if(surface>=1000.)p=transformJoint(int(surface)-1000,point);
+  else if(int(surface)%100>=8){
+    gl_Position=vec4(2.,2.,2.,1.);
+    return;
+  }
+  caster=p;
+  gl_Position=vec4((p.xz-vec2(0.,27.)+shear*p.y)/((inside||castActors)?44.:68.),-p.y/65.,1.);
 }`
 const frag = `#version 300 es
 precision highp float;
@@ -119,7 +103,7 @@ float hash(vec2 p){
 }
 void main(){
   if(kind==31 && p.y<cut)discard;
-  if(mirror && (p.y<.17 || kind==7 || kind==8 || kind==36))discard;
+  if(mirror && (p.y<.04 || kind==4 || kind==7 || kind==8 || kind==36))discard;
   vec3 c=col;
   float x=abs(p.x), z=p.z;
   float day=light.x, night=light.y, dusk=light.z, lamps=light.w;
@@ -139,7 +123,7 @@ void main(){
     float shade=.86+.18*brick-.13*edge+.16*high;
     c=mix(vec3(165,114,108),vec3(155,162,210),float(season==3))*shade;
     c*=.81+.34*texel.r;
-    reflection=wet*(.13+.61*smoothstep(.34,.62,texel.b))*(1.-edge*.45);
+    reflection=normal.y>.95?wet*(.11+.57*smoothstep(.38,.655,texel.b))*(1.-edge*.56):0.;
     spec=.72*wet;
     if(wet>.04){
       // Expanding raindrop rings are locked to the road, including while panning.
@@ -152,7 +136,6 @@ void main(){
       c+=vec3(145.,174.,203.)*drop*reflection;
       reflection*=1.-drop*.82;
     }
-    c+=vec3(135,60,8)*lamps*exp(-abs(x-4.58)*.84-abs(mod(z,.7e1)-3.5)*.49);
     c+=vec3(46,125,155)*exp(-abs(length(vec2(x,z-13.))-3.)*1.46);
   }else if(kind==2){
     c*=1.08+.08*sin(floor(p.x)*3.+time*2.);
@@ -183,17 +166,23 @@ void main(){
     float facets=floor(5.*texel.b)/5.;
     c*=.72+.29*facets;
     if(kind!=38)c+=vec3(51,54,60)*(.26+smoothstep(.467,.5,vein));
-    if(kind==36 && normal.y>.9 && p.y<.5)reflection=.23;
+    if(kind==36 && normal.y>.9 && p.y<.83)reflection=.31;
     spec=kind==38?.1:1.24;
   }else if(kind==7 || kind==8){
-    float down=kind==8?p.y+time*8.:p.z+time*2.;
-    float t=hash(vec2(floor(p.x*3.),floor(down*.55)));
-    c+=vec3(50,65,57)*step(.7,t);
-    if(kind==7 && normal.y>.7 && p.y<.5)reflection=.52;
-    spec=.48;
-    if(kind==8){
+    if(kind==7 && normal.y>.9 && p.y<.83){
+      // Low-contrast moving light on the bed. The surface normals and
+      // reflection distortion are sampled in world space in the final pass.
+      float caustic=texture(grain,p.xz*.08+vec2(.014,-.023)*time).b;
+      c=mix(vec3(21,83,151),vec3(44,188,203),smoothstep(.19,.81,caustic));
+      reflection=.66;
+      spec=.19;
+    }else if(kind==7){
+      c+=vec3(35.,43.,55.)*sin(8.*time+12.*length(p.xz-vec2(0.,13.)));
+    }else{
+      float streak=hash(floor(vec2(p.x*7.,(p.y+time*8.)*.61)));
+      c+=vec3(50,65,57)*step(.76,streak);
       float drop=smoothstep(1.,23.,-p.y);
-      if(hash(floor(gl_FragCoord.xy))<drop)discard;
+      if(hash(floor(vec2(p.x*17.,(p.y+time*8.)*13.)))<drop)discard;
       c=mix(c,vec3(87,76,151),drop);
     }
   }else if(kind==9 || kind==19 || kind==26){
@@ -253,19 +242,16 @@ void main(){
   float shade=0.;
   bool luminous=kind==2 || kind==42;
   if(!luminous && kind!=7 && kind!=8 && kind!=9 && kind!=26 && kind!=28 && kind!=29 && kind!=31){
-    vec2 suv=(p.xz-vec2(0.,27.)+shear*p.y)/136.+.5;
+    vec2 suv=(p.xz-vec2(0.,27.)+shear*p.y)/(inside?88.:136.)+.5;
     float incidence=abs(dot(normal,sun));
-    float bias=min(.97,.087/max(incidence,.01));
+    float bias=min(.97,(inside?.048:.087)/max(incidence,.01));
     for(int s=0;s<4;s++){
       vec2 offset=(vec2(s&1,s>>1)-.5)/vec2(textureSize(shadows,0));
       float ceiling=(.5-texture(shadows,suv+offset).r)*130.;
       shade+=.25*step(p.y+bias,ceiling);
     }
     c*=mix(vec3(1.),vec3(.65,.71,.875),shade*(inside?1.:(1.-clouds*.65)));
-    if(!inside && p.y<.3 && p.y>-.1 && kind<8){
-      vec2 cell=vec2(abs(p.x)-4.7,mod(p.z+3.5,7.)-3.5);
-      c+=vec3(96,49,12)*lamps*exp(-length(cell)*.97);
-    }
+
   }
   if(!inside && kind!=31){
     if(!luminous && kind!=26 && kind!=9 && kind!=19){
@@ -274,10 +260,7 @@ void main(){
       c*=ambient*(1.-clouds*.17);
       c+=incidence*(1.-shade)*(1.-clouds)*(.13*day*c+vec3(35.,12.,.5)*dusk+night*vec3(10.,16.,31.));
       c+=vec3(3.,4.,11.)*night;
-      if(p.y<1.8 && p.y>-.2 && x<8.){
-        vec2 post=vec2(x-4.7,mod(z+.03,7.)-3.5);
-        c+=lamps*vec3(160.,73.,15.)*exp(-length(post)*.8);
-      }
+
     }
     if(kind==36||kind==37)c+=vec3(15,32,49)*(.42+night*.45);
     if(weather.w>.01 && kind<8 && kind!=2 && p.y>-.1)
@@ -295,10 +278,12 @@ void main(){
     float lantern=length(room-vec3(-2.98,4.35,2.28));
     float glow=length(room-vec3(-3.62,2.1,3.66));
     if(kind!=2 && kind!=28 && kind!=29){
-      c*=1.-.16*night;
+      c*=mix(vec3(.943,.938,1.),vec3(.524,.563,.785),night);
+      c*=1.-.087*clouds;
       c+=vec3(60,79,107)*day*exp(-length(room-vec3(-4.3,3.8,3.5))*.35);
-      c+=vec3(93,56,11)*(exp(-lantern*.64)+exp(-glow*.92));
+      c+=vec3(65,35,8)*(exp(-lantern*.64)+exp(-glow*.92));
       c+=vec3(31,49,78)*exp(-length(room-vec3(-4.4,2.84,3.5))*.51);
+      c-=max(c-vec3(178.),vec3(0.))*.60;
     }
   }
   if(street>0.){
@@ -307,8 +292,9 @@ void main(){
     if(houseId>0 && houseId<16 && houseId==selected)c=c*1.17+vec3(46,27,6);
   }
   if(kind==48 && col.r>210. && col.g>195. && col.b<160.)c=mix(c,col,lamps*.89);
-  pick=vec4(float(houseId)/255.,reflection,float(kind==7),1.);
-  outColor=vec4(floor(c/9.+.5)*9./255.,gl_FragCoord.z);
+  bool lit=luminous || kind==28 || kind==29 || kind==9 || kind==19 || kind==26;
+  pick=vec4(float(houseId)/255.,reflection,kind==7?1.:kind==36?.5:0.,lit?0.:1.-.91*shade);
+  outColor=vec4(floor(c/9.+.5)*9./255.,mirror?1.:gl_FragCoord.z);
 }`
 const quad=`#version 300 es
 out vec2 uv;
@@ -319,84 +305,100 @@ void main(){
 const post=`#version 300 es
 precision highp float;
 uniform sampler2D building,sky,materials,reflectionMap,clouds;
+uniform highp sampler2D sceneDepth,actorShadow;
+uniform vec3 corner,across,above,along;
 uniform vec4 light,weather;
 uniform float hour,time;
-uniform vec2 size;
+uniform vec2 size,frameScale;
 uniform vec2 shift;
 uniform bool roomBackground;
 uniform int season;
 in vec2 uv;
 out vec4 pixel;
+${surfaceLight}
 vec3 bright(vec4 c) {
   return c.rgb*smoothstep(.71,1.,max(c.r,c.g));
 }
 void main(){
-  vec4 b=texture(building,uv);
+  vec2 at=uv*frameScale;
+  vec4 b=texture(building,at);
   vec2 q=vec2((uv.x-.5)*size.x/size.y,.5-uv.y);
   vec2 st=vec2(.5+q.x*.44,.5+q.y)+shift;
-  vec3 air=texture(sky,st).rgb;
-  float day=light.x, night=light.y, dusk=light.z;
-  float lum=dot(air,vec3(.39,.5,.11));
-  // Preserve the pixel edges of the original clouds and distant ridges.
-  vec3 clear=mix(vec3(.12,.48,.87),vec3(.77,.94,1.),smoothstep(.0,.48,st.y));
-  float cloud=smoothstep(.04,.31,lum-(st.y*1.23+.065));
-  clear=mix(clear,vec3(1.,.992,.921),cloud*.88*smoothstep(.15,.39,st.y));
-  vec3 peaks=vec3(.03,.065,.21)+lum*vec3(.84,1.24,1.38);
-  clear=mix(clear,peaks,smoothstep(.25,.65,st.y+max(0.,st.y*1.38-lum)*.58));
-  vec3 dark=air*vec3(.26,.41,.69)+vec3(.006,.025,.112);
-  dark+=smoothstep(.63,.98,lum)*(1.-smoothstep(.2,.35,st.y))*vec3(.84,.79,.53);
-  air+=vec3(.25,.128,-.04)*step(hour,12.)*smoothstep(.02,.35,st.y);
-  air=day*clear+night*dark+dusk*air;
-  if(season==0)air=air*vec3(1.16,.93,1.08)+vec3(.055,.014,.028);
-  if(season==1)air=air*vec3(.57,1.06,1.25)+vec3(.0,.078,.068);
-  if(season==3)air=air*vec3(.68,1.04,1.23)+vec3(.03,.065,.14);
-  float a=(hour-6.)*.26179939;
-  float sx=min(1.,size.x/size.y*.65);
-  vec2 sun=vec2(sx*(-.52*cos(a)+.311*sin(a)),-.185-.146*sin(a));
-  vec2 moon=vec2(sx*(.32*cos(a)+.25*sin(a)),-.25+.109*sin(a));
-  vec2 pt=floor((q+shift)*480.)/480.;
-  float sr=length(pt-sun);
-  vec2 m=pt-moon;
-  float r=length(m);
-  float daylight=smoothstep(-.115,.035,sin(a));
-  float lunar=1.-smoothstep(-.13,-.01,sin(a));
-  air+=vec3(.94,.54,.196)*exp(-sr*8.)*daylight;
-  if(sr<.059)air=mix(air,vec3(1.,.99,.77),daylight);
-  air+=vec3(.55,.38,.16)*floor(15.*exp(-r*17.))/15.*lunar;
-  if(r<.067 && length(m-vec2(.025,-.017))>.054)air=mix(air,vec3(1.,.945,.707),lunar);
-  if(r<.058 && length(m-vec2(.025,-.017))>.058)air=mix(air,vec3(1.,1.,.835),lunar);
-  vec3 mist=vec3(.68,.76,.88)*day+vec3(.61,.49,.69)*dusk+vec3(.18,.22,.46)*night;
-  air=mix(air,mist*(.48+lum*.76),weather.x*.8);
-  if(weather.x>.01 && st.y<.49){
-    vec2 drift=(floor(st*vec2(960.,540.))/vec2(960.,540.))*vec2(1.71,2.63);
-    float mass=texture(clouds,drift-vec2(.007*time,0.)).b;
-    mass+=.25*texture(clouds,drift*2.8-vec2(.014*time,0.)).b;
-    float bank=floor(smoothstep(.31,.89,mass)*6.)/6.;
-    float cover=weather.x*(1.-smoothstep(.18,.47,st.y));
-    air=mix(air,mist*(1.11-.64*bank),cover*bank);
+  vec4 info=texture(materials,at);
+  vec3 air=vec3(0);
+  vec3 mist=vec3(.68,.76,.88)*light.x+vec3(.61,.49,.69)*light.z+vec3(.18,.22,.46)*light.y;
+  if(b.a<.1 || (!roomBackground && uv.y<.18)){
+    air=texture(sky,st).rgb;
+    float day=light.x, night=light.y, dusk=light.z;
+    float lum=dot(air,vec3(.39,.5,.11));
+    // Preserve the pixel edges of the original clouds and distant ridges.
+    vec3 clear=mix(vec3(.12,.48,.87),vec3(.77,.94,1.),smoothstep(.0,.48,st.y));
+    float cloud=smoothstep(.04,.31,lum-(st.y*1.23+.065));
+    clear=mix(clear,vec3(1.,.992,.921),cloud*.88*smoothstep(.15,.39,st.y));
+    vec3 peaks=vec3(.03,.065,.21)+lum*vec3(.84,1.24,1.38);
+    clear=mix(clear,peaks,smoothstep(.25,.65,st.y+max(0.,st.y*1.38-lum)*.58));
+    vec3 dark=air*vec3(.26,.41,.69)+vec3(.006,.025,.112);
+    dark+=smoothstep(.63,.98,lum)*(1.-smoothstep(.2,.35,st.y))*vec3(.84,.79,.53);
+    air+=vec3(.25,.128,-.04)*step(hour,12.)*smoothstep(.02,.35,st.y);
+    air=day*clear+night*dark+dusk*air;
+    if(season==0)air=air*vec3(1.16,.93,1.08)+vec3(.055,.014,.028);
+    if(season==1)air=air*vec3(.57,1.06,1.25)+vec3(.0,.078,.068);
+    if(season==3)air=air*vec3(.68,1.04,1.23)+vec3(.03,.065,.14);
+    float a=(hour-6.)*.26179939;
+    float sx=min(1.,size.x/size.y*.65);
+    vec2 sun=vec2(sx*(-.52*cos(a)+.311*sin(a)),-.185-.146*sin(a));
+    vec2 moon=vec2(sx*(.32*cos(a)+.25*sin(a)),-.25+.109*sin(a));
+    vec2 pt=floor((q+shift)*480.)/480.;
+    float sr=length(pt-sun);
+    vec2 m=pt-moon;
+    float r=length(m);
+    float daylight=smoothstep(-.115,.035,sin(a));
+    float lunar=1.-smoothstep(-.13,-.01,sin(a));
+    air+=vec3(.94,.54,.196)*exp(-sr*8.)*daylight;
+    if(sr<.059)air=mix(air,vec3(1.,.99,.77),daylight);
+    air+=vec3(.55,.38,.16)*floor(15.*exp(-r*17.))/15.*lunar;
+    if(r<.067 && length(m-vec2(.025,-.017))>.054)air=mix(air,vec3(1.,.945,.707),lunar);
+    if(r<.058 && length(m-vec2(.025,-.017))>.058)air=mix(air,vec3(1.,1.,.835),lunar);
+    air=mix(air,mist*(.48+lum*.76),weather.x*.8);
+    if(weather.x>.01 && st.y<.49){
+      vec2 drift=(floor(st*vec2(960.,540.))/vec2(960.,540.))*vec2(1.71,2.63);
+      float mass=texture(clouds,drift-vec2(.007*time,0.)).b;
+      mass+=.25*texture(clouds,drift*2.8-vec2(.014*time,0.)).b;
+      float bank=floor(smoothstep(.31,.89,mass)*6.)/6.;
+      float cover=weather.x*(1.-smoothstep(.18,.47,st.y));
+      air=mix(air,mist*(1.11-.64*bank),cover*bank);
+    }
+    air=mix(air,mist,weather.z*.65);
+    air=floor(air*31.+.5)/31.;
+    if(roomBackground)air=air*.31+vec3(.039,.024,.094);
   }
-  air=mix(air,mist,weather.z*.65);
-  air=floor(air*31.+.5)/31.;
-  if(roomBackground)air=air*.31+vec3(.039,.024,.094);
   vec3 c=b.rgb;
-  vec3 info=texture(materials,uv).rgb;
-  if(info.g>.02 && !roomBackground){
-    float ripple=sin(uv.y*size.y*.47+time*2.7+sin(uv.x*size.x*.16));
-    vec2 wobble=vec2(.5*ripple,1.6*ripple+sin(uv.x*size.x*.27+time))/size;
-    vec4 reflected=texture(reflectionMap,uv+wobble*(season==3?0.:.32+.81*info.b));
-    vec3 shine=reflected.a>.1?reflected.rgb:air;
-    c=mix(c,shine,info.g*.72);
-    c+=vec3(.18,.23,.27)*step(.94,ripple)*info.b;
+  if(b.a>.1){
+    vec3 p=worldPosition(uv);
+    if(info.a>.0){
+      float occlusion=movingShadow(p);
+      if(roomBackground){
+        c=windowLight(c,p,info.a*(1.-occlusion));
+      }else if(weather.x>.01 && p.y>-.16){
+        float cloud=textureLod(clouds,p.xz*.018+vec2(.008,-.012)*time,0.).b;
+        c*=1.-.26*weather.x*light.x*smoothstep(.25,.68,cloud)*info.a;
+      }
+      float darkness=occlusion*info.a*(roomBackground?1.:.96-.55*weather.x);
+      c*=mix(vec3(1),vec3(.636,.69,.816),darkness);
+    }
+    if(hasMirror && info.g>.02)c=reflectedLight(c,p,uv,info.rgb);
   }
   vec3 halo=vec3(0);
   float occlusion=0.;
   float border=0.;
-  for(int j=0;j<8;j++){
+  int stride=frameScale.x<1.?2:1;
+  for(int j=0;j<8;j+=stride){
     float a=float(j)*.7854;
     vec2 v=vec2(cos(a),sin(a))/size;
-    vec4 n=texture(building,uv+v);
-    halo+=bright(n)*.035+bright(texture(building,uv+v*3.))*.021+bright(texture(building,uv+v*6.))*.015;
-    occlusion+=step(.011,b.a-n.a)*step(.1,n.a)*.055;
+    vec4 n=texture(building,at+v);
+    halo+=bright(n)*.035*float(stride);
+    if(stride==1)halo+=bright(texture(building,at+v*((j&1)==0?3.:6.)))*.036;
+    occlusion+=step(.011,b.a-n.a)*step(.1,n.a)*.055*float(stride);
     if(n.a>.1 && (b.a<.1 || b.a-n.a>.019))border=.85;
   }
   if(b.a<.1)c=air;
@@ -414,6 +416,8 @@ void main(){
 }`
 
 // Orthographic basis is shared with the HTML markers and spell layer.
+export const reflectionScale=({unit,up,h})=>unit*up[1]/h
+
 export function camera(w,h,a,e,unit,cx,cy,target){
   const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e)
   const right=[ca,0,-sa],up=[sa*se,ce,ca*se],depth=[sa*ce,-se,ca*ce]
@@ -442,11 +446,29 @@ export function renderer(canvas){
   const main=program(vert,frag), screen=program(quad,post)
   const shade=program(shadowVertex,`#version 300 es
     precision highp float;
-    void main(){}`)
+    in vec3 caster;
+    uniform bool inside;
+    void main(){
+      // Backing panel behind the lancet window.
+      if(inside && caster.x< -16.12 && abs(caster.z-27.)<5.4 &&
+         caster.y>6.48 && caster.y<20.95)discard;
+    }`)
+  const locations=new Map()
+  function at(pass,name){
+    if(!locations.has(pass))locations.set(pass,new Map())
+    const uniforms=locations.get(pass)
+    if(!uniforms.has(name))uniforms.set(name,gl.getUniformLocation(pass,name))
+    return uniforms.get(name)
+  }
+  const glow=localLights(gl,program,at)
   const smoke=plumes(gl,program)
   const reflection=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer()
   const light=gl.createFramebuffer()
-  const frame=gl.createFramebuffer(),depth=gl.createRenderbuffer()
+  const frame=gl.createFramebuffer(),movingLight=gl.createFramebuffer()
+  const cache=sceneCache(gl),mirrorCache=sceneCache(gl,false)
+  const contactSize=768
+  const elements=gl.createBuffer()
+  let mirrorMesh
   function texture(slot){
     gl.activeTexture(gl.TEXTURE0+slot)
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
@@ -468,13 +490,23 @@ export function renderer(canvas){
   const ids=gl.getParameter(gl.TEXTURE_BINDING_2D)
   texture(4)
   const mirrorImage=gl.getParameter(gl.TEXTURE_BINDING_2D)
+  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR)
   texture(5)
   for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-  let count,season,inside,mw,mh,shadowKey,lid,raised=false,mirrorView,mirrorTime
+  let count,season,inside,mw,mh,shadowKey,lid,raised=false
   texture(6)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,1,0,gl.RGBA,gl.FLOAT,null)
-  let shadowSize,actors,activity,anchor
+  texture(7)
+  const depth=gl.getParameter(gl.TEXTURE_BINDING_2D)
+  texture(8)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,contactSize,contactSize,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,movingLight)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0)
+  gl.drawBuffers([gl.NONE])
+  gl.readBuffer(gl.NONE)
+  let shadowSize,actors,fixtures,fixed,firstJoint,priorView,lastFrame
+  let scaleX=1,scaleY=1
   function resize(w,h,ultra=false){
     const resolution=Math.min(limit,ultra?4096:2048)
     if(resolution!==shadowSize){
@@ -487,21 +519,23 @@ export function renderer(canvas){
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,materialTile(n))
       gl.generateMipmap(gl.TEXTURE_2D)
     }
-    mirrorView=null
+    priorView=null
+    cache.resize(w,h)
     canvas.width=w;canvas.height=h
     gl.viewport(0,0,w,h)
     gl.activeTexture(gl.TEXTURE0)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
-    gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
-    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h)
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,gl.getParameter(gl.TEXTURE_BINDING_2D),0)
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
+    gl.activeTexture(gl.TEXTURE7)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0)
     gl.activeTexture(gl.TEXTURE3)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,ids,0)
     gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
     mw=Math.ceil(w/2);mh=Math.ceil(h/2)
+    mirrorCache.resize(mw,mh)
     gl.activeTexture(gl.TEXTURE4)
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,mw,mh,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
     gl.bindFramebuffer(gl.FRAMEBUFFER,reflection)
@@ -512,19 +546,26 @@ export function renderer(canvas){
   }
   function load(index,image,room=null){
     inside=!!room
-    activity=roles.indexOf(room)
-    const [x,z,,seat]=seats[room]||[0,0,0,0]
-    anchor=[4*x,4*((seat||1.02)+1.112),4*z+13]
     season=index
-    const {mesh,homes,smoke:points,lid:hatch,actors:cast}=city(season,room)
+    const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights}=city(season,room)
     actors=cast
+    fixtures=lights
     if(actors){
       gl.activeTexture(gl.TEXTURE6)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,actors.data.length/16,0,gl.RGBA,gl.FLOAT,null)
     }
     lid=hatch;raised=false
     smoke.load(points)
-    shadowKey=null;mirrorView=null
+    shadowKey=null;mirrorCache.reset()
+    cache.reset()
+    priorView=null
+    const ranges=layers(mesh)
+    fixed=ranges.fixed
+    firstJoint=ranges.firstJoint
+    if(mirrorMesh)gl.deleteBuffer(mirrorMesh.elementBuffer)
+    mirrorMesh=inside?null:reflector(gl,mesh,ranges.indices.subarray(0,fixed))
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ranges.indices,gl.STATIC_DRAW)
     count=mesh.length/7
     gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+(inside?0:640000*4),gl.DYNAMIC_DRAW)
     gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
@@ -533,15 +574,31 @@ export function renderer(canvas){
     return homes
   }
   function shadows(shear){
-    if(shadowKey && shadowKey[0]===shear[0] && shadowKey[1]===shear[1])return
-    shadowKey=shear
+    const refresh=!shadowKey || shadowKey[0]!==shear[0] || shadowKey[1]!==shear[1]
+    if(refresh){
+      cache.reset()
+      mirrorCache.reset()
+      shadowKey=shear
+    }
     gl.useProgram(shade)
-    gl.uniform2fv(gl.getUniformLocation(shade,'shear'),shear)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,light)
-    gl.viewport(0,0,shadowSize,shadowSize)
+    gl.uniform1i(at(shade,'poses'),6)
+    gl.uniform1i(at(shade,'inside'),inside)
+    gl.uniform2fv(at(shade,'shear'),shear)
     gl.enable(gl.DEPTH_TEST)
-    gl.clear(gl.DEPTH_BUFFER_BIT)
-    gl.drawArrays(gl.TRIANGLES,0,count)
+    if(refresh){
+      gl.uniform1i(at(shade,'castActors'),false)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,light)
+      gl.viewport(0,0,shadowSize,shadowSize)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.drawElements(gl.TRIANGLES,firstJoint,gl.UNSIGNED_INT,0)
+    }
+    {
+      gl.uniform1i(at(shade,'castActors'),true)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,movingLight)
+      gl.viewport(0,0,contactSize,contactSize)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.drawElements(gl.TRIANGLES,count-firstJoint,gl.UNSIGNED_INT,firstJoint*4)
+    }
     gl.viewport(0,0,canvas.width,canvas.height)
   }
 
@@ -557,8 +614,17 @@ export function renderer(canvas){
     }
     const {w,h,right,up,depth,target,unit,cx,cy}=view
     const {day,night,dusk,lamps,hour}=sky
-    const shear=inside?[.55,.38]:sky.shadow
-    const at=(pass,name)=>gl.getUniformLocation(pass,name)
+    // Only ease the load during consecutive camera changes on slow devices.
+    // The first still frame returns to the selected resolution, even on pause.
+    const now=performance.now(),gap=now-lastFrame
+    const moving=priorView && priorView!==view && gap<420 && !show
+    const reduce=moving && (gap>28 || scaleX<1)
+    priorView=view
+    lastFrame=now
+    const rw=reduce?Math.ceil(w*.667):w,rh=reduce?Math.ceil(h*.667):h
+    scaleX=rw/w
+    scaleY=rh/h
+    const shear=inside?windowDirection(sky.shadow):sky.shadow
     const flip=v=>[v[0],-v[1],v[2]]
     function uniforms(pass,mirror=false){
       gl.uniform1i(at(pass,'season'),season)
@@ -566,58 +632,84 @@ export function renderer(canvas){
       gl.uniform1f(at(pass,'hour'),hour)
       gl.uniform4f(at(pass,'light'),day,night,dusk,lamps)
       gl.uniform4fv(at(pass,'weather'),weather)
+      if(pass!==main)gl.uniform2f(at(pass,'frameScale'),scaleX,scaleY)
       if(pass===screen)return
       gl.uniform4f(at(pass,'lens'),unit*2/w,unit*2/h,cx*2/w-1,1-cy*2/h)
       for(const [name,v] of [['rightAxis',right],['upAxis',up],['depthAxis',depth],['origin',target]])
         gl.uniform3fv(at(pass,name),mirror?flip(v):v)
     }
-    shadows(shear)
-    gl.useProgram(main)
     if(actors){
       const rows=actors.update(time,sky,weather,view)
       gl.activeTexture(gl.TEXTURE6)
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,rows.length/16,gl.RGBA,gl.FLOAT,rows)
     }
+    shadows(shear)
+    gl.useProgram(main)
     gl.uniform1i(at(main,'poses'),6)
-    gl.uniform1i(at(main,'activity'),activity)
-    gl.uniform3fv(at(main,'seated'),anchor)
     gl.uniform2fv(at(main,'shear'),shear)
     gl.uniform1f(at(main,'cut'),show?.cut??-100)
     gl.uniform1i(at(main,'grain'),5)
-    gl.uniform1i(gl.getUniformLocation(main,"inside"),inside)
-    gl.uniform1i(gl.getUniformLocation(main,"selected"),selected)
-    gl.uniform1f(gl.getUniformLocation(main,"street"),street)
-    gl.uniform1i(gl.getUniformLocation(main,'shadows'),2)
+    gl.uniform1i(at(main,"inside"),inside)
+    gl.uniform1i(at(main,"selected"),selected)
+    gl.uniform1f(at(main,"street"),street)
+    gl.uniform1i(at(main,'shadows'),2)
     gl.enable(gl.DEPTH_TEST)
     function geometry(buffer,width,height,mirror){
       gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
       gl.viewport(0,0,width,height)
-      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.uniform1i(at(main,'mirror'),mirror)
       uniforms(main,mirror)
-      gl.drawArrays(gl.TRIANGLES,0,count+(show?.ride?.length||0)/7)
+      const key=[selected,street,day,night,dusk,lamps,...shear,...weather]
+      const layer=mirror?mirrorCache:cache
+      function drawScenery(){
+        if(mirror){
+          mirrorMesh.draw(unit*.5)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+        }else gl.drawElements(gl.TRIANGLES,fixed,gl.UNSIGNED_INT,0)
+      }
+      if(!show && layer.restore(buffer,view,key,drawScenery)){
+        gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
+      }else{
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+        if(mirror){
+          drawScenery()
+          gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
+        }else gl.drawArrays(gl.TRIANGLES,0,count+(show?.ride?.length||0)/7)
+      }
     }
-    // Keep reflections registered with the camera. When it is stationary,
-    // only refresh moving figures and the sky at a fraction of the frame rate.
-    if(!inside && !show && (mirrorView!==view || time-mirrorTime>.125)){
-      geometry(reflection,mw,mh,true)
-      mirrorView=view;mirrorTime=time
-    }
-    geometry(frame,w,h,false)
+    // A cached reflected colour/depth pair allows people and their
+    // reflections to use the exact same pose every frame.
+    const hasMirror=!inside && !show
+    if(hasMirror)geometry(reflection,mw,mh,true)
+    geometry(frame,rw,rh,false)
+    gl.viewport(0,0,w,h)
     gl.disable(gl.DEPTH_TEST)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(screen)
     uniforms(screen)
+    gl.uniform1i(at(screen,'sceneDepth'),7)
+    gl.uniform1i(at(screen,'hasMirror'),hasMirror)
+    gl.uniform1f(at(screen,'reflectionScale'),reflectionScale(view))
+    gl.uniform2fv(at(screen,'shear'),shear)
+    gl.uniform1f(at(screen,'span'),88)
+    gl.uniform1i(at(screen,'actorShadow'),8)
+    {
+      gl.uniform3fv(at(screen,'corner'),target.map((v,i)=>v-right[i]*cx/unit-up[i]*(h-cy)/unit-depth[i]*135))
+      gl.uniform3fv(at(screen,'across'),right.map(v=>v*w/unit))
+      gl.uniform3fv(at(screen,'above'),up.map(v=>v*h/unit))
+      gl.uniform3fv(at(screen,'along'),depth.map(v=>v*270))
+    }
     gl.uniform1i(at(screen,'materials'),3)
     gl.uniform1i(at(screen,'clouds'),5)
     gl.uniform1i(at(screen,'reflectionMap'),4)
-    gl.uniform1i(gl.getUniformLocation(screen,"roomBackground"),inside)
-    gl.uniform1i(gl.getUniformLocation(screen,'season'),season)
-    gl.uniform1i(gl.getUniformLocation(screen,'building'),0)
-    gl.uniform1i(gl.getUniformLocation(screen,'sky'),1)
-    gl.uniform2f(gl.getUniformLocation(screen,'size'),w,h)
-    gl.uniform2f(gl.getUniformLocation(screen,'shift'),right[2]*.03,up[1]*.03-.02)
+    gl.uniform1i(at(screen,"roomBackground"),inside)
+    gl.uniform1i(at(screen,'season'),season)
+    gl.uniform1i(at(screen,'building'),0)
+    gl.uniform1i(at(screen,'sky'),1)
+    gl.uniform2f(at(screen,'size'),w,h)
+    gl.uniform2f(at(screen,'shift'),right[2]*.03,up[1]*.03-.02)
     gl.drawArrays(gl.TRIANGLES,0,3)
+    glow(view,time,sky,fixtures,actors,inside,scaleX,scaleY)
     smoke.draw(uniforms)
   }
   // The G-buffer stores linear depth in alpha. Read only once at the
@@ -625,7 +717,7 @@ export function renderer(canvas){
   function pivot(view){
     const rgba=new Uint8Array(4)
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
-    gl.readPixels(Math.floor(view.cx),Math.floor(view.h-view.cy),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+    gl.readPixels(Math.floor(view.cx*scaleX),Math.floor((view.h-view.cy)*scaleY),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[3]?(rgba[3]/255*2-1)*135:0
   }
@@ -635,10 +727,10 @@ export function renderer(canvas){
     const rgba=new Uint8Array(4)
     gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
     gl.readBuffer(gl.COLOR_ATTACHMENT1)
-    gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+    gl.readPixels(Math.floor(x*scaleX),Math.floor((canvas.height-y-1)*scaleY),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
     gl.readBuffer(gl.COLOR_ATTACHMENT0)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[0]
   }
-  return {limit,resize,load,draw,pivot,hit,greet:(id,t)=>actors?.greet(id,t),get lid(){return lid}}
+  return {limit,resize,load,draw,pivot,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get lid(){return lid}}
 }

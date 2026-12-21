@@ -121,7 +121,8 @@ function roomView(){
   const span=(width*.82+depth*.58)*4+8
   const rise=(width*.58+depth*.82)*2.12+height*3.4+9
   const unit=portrait?Math.min(w/span,h/(rise*1.49)):Math.min(w*.64/span,h/rise)
-  return {yaw:-.61,tilt:.56,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
+  const tilt=room==='gomoku'?.726:room==='beads'?.745:room==='pinball'?.61:.56
+  return {yaw:-.61,tilt,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
 }
 function changeScene(active,nextRoom){
   dissolve?.remove();dissolve=null
@@ -424,7 +425,7 @@ function tick(now){
     dirty=true
   }
   if(showStart!==null && now-showStart>9100)stopFlight()
-  if(!ready||(!dirty && ((paused && showStart===null) || $('panel').open || dt<1/31)))return
+  if(!ready||(!dirty && !gpu?.settling && ((paused && showStart===null) || $('panel').open)))return
   last=now
   if(!paused)time+=dt
   const light=clock.tick(now,paused)
@@ -446,19 +447,23 @@ function tick(now){
     dirty=false
     return
   }
-  if(cpu && (dirty || now-lastCpu>850)){
-    cpu.draw(view,light,climate,null,time)
+  // A direct link still shows an in-progress game or pattern when the
+  // visitor prefers reduced motion. All passes use the same local time.
+  const sceneTime=time+(room==='gomoku'?26.28:room==='beads'?60.17:0)
+  if(cpu && (dirty || now-lastCpu>(room?66:850))){
+    cpu.draw(view,light,climate,null,sceneTime)
     lastCpu=now
   }
+  if(room && dirty)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
   dirty=false
-  gpu?.draw(view,time,streetLight,hover,light,climate)
+  gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
+  if(room)return
   const sx=overlay.width/w,sy=overlay.height/h
   const effectsView={...view,w:overlay.width,h:overlay.height,unit:view.unit*sy,project(...p){
     const [x,y]=view.project(...p)
     return [x*sx,y*sy]
   }}
-  if(room)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
-  else fx.draw(effectsView,time,paused?0:dt,season,light,climate)
+  fx.draw(effectsView,time,paused?0:dt,season,light,climate)
   if(flight)passage(overlay,effectsView,flight.progress)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFlight();ready=false})

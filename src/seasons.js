@@ -49,7 +49,7 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
     for(const a of [-1,1])box(x+a*1.26,.1,z,.65,.67,.67,0x674035)
   }
   for(const a of [-1,1]){
-    for(const [x,z,r] of [[5.97,6,.87],[6.22,15.08,.7],[6.77,24,.85],[25,8,1.18],[30.45,22,.95],[32.86,33,1.18]]){
+    for(const [x,z,r] of [[5.315,5.85,.69],[5.514,15.08,.7],[5.351,24.442,.69],[24.9,6.65,1.05],[29.6,20.689,.85],[35.423,34.49,.95]]){
       if(s===0){
         box(a*x,.035,z,1.62,.47,1.03,0x8a4432)
         for(let i=0;i<10;i++)flower(a*x+1.52*(rand()-.5),.51,z+.93*(rand()-.5),r*(.8+rand()),pick([0xff72b2,0xffcfda,0xe44974,0xfff690]))
@@ -78,7 +78,7 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
       }
     }else if(s===2){
       for(let j=0;j<4;j++){
-        const u=a*(29+j%2*1.79),v=9+Math.floor(j/2)*1.61
+        const u=a*(29+j%2*1.79),v=6.9+Math.floor(j/2)*1.61
         box(u,.05,v,1.73,1.27,1.51,0xd88c2e)
         for(const k of [-1,1])box(u+.47*k,.04,v,.094,1.34,1.54,0x77402c)
         pumpkin(u,v,j%2?.74:1.04)
@@ -89,8 +89,8 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
         const h=1+rand()*5.4
         cone(a*x,-h,z,.015,h+.18,.29,0xb0f2ff,6)
       }
-      for(const [x,z] of [[2.3,1],[9,0],[32,19],[27,38],[13,50]]){
-        let t=1+rand()*.68
+      for(const [x,z] of [[2.3,1],[5.43,-.81],[36.47,19.5],[23.88,36.64],[13,50]]){
+        const t=x===13?1+rand()*.68:.68+rand()*.315
         box(a*x,0,z,.43,t*3,.43,0x613144)
         for(let j=0;j<3;j++){
           const r=t*(1.64-j*.29)

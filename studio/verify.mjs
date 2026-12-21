@@ -7,6 +7,66 @@ import {projects} from '../src/pages.js'
 import {daylight} from '../src/clock.js'
 import {moveLid} from '../src/flight.js'
 import {materialTile} from '../src/textures.js'
+import {match,games} from '../src/gomoku.js'
+import {teams,mosaicTime,placement} from '../src/beads.js'
+import {shopLots,waterside,turrets,stalls} from '../src/lots.js'
+import {maxLights} from '../src/illumination.js'
+import {camera,reflectionScale} from '../src/render.js'
+import {simulateBall} from '../src/pinball.js'
+import {layers} from '../src/sceneCache.js'
+
+function checkLayers(mesh,actors){
+  const {indices,fixed,firstJoint}=layers(mesh)
+  assert(fixed>0 && fixed<firstJoint && firstJoint<indices.length)
+  assert.equal(new Set(indices).size,mesh.length/7)
+  for(let i=0;i<indices.length;i+=3){
+    const vertex=indices[i],m=mesh[vertex*7+6]
+    assert.equal(vertex%3,0)
+    assert.equal(indices[i+1],vertex+1)
+    assert.equal(indices[i+2],vertex+2)
+    assert.equal(i>=firstJoint,m>=actorBase)
+    if(m>=actorBase)assert((m-actorBase)*16<actors.data.length)
+  }
+}
+
+// Separating axes for the roofs and the lower, deeper shop awnings.
+// Mirroring the bank preserves all these clearances.
+function footprint([x,z,a],left,right,front,back){
+  const c=Math.cos(a),s=Math.sin(a)
+  return {x:x+(left+right)*.5*c-(front+back)*.5*s,
+    z:z+(left+right)*.5*s+(front+back)*.5*c,a,w:(right-left)*.5,d:(back-front)*.5}
+}
+const lots=[...shopLots,...waterside]
+const project=(r,k)=>Math.abs(Math.cos(r.a-k))*r.w+Math.abs(Math.sin(r.a-k))*r.d
+function gap(a,b){
+  return Math.max(...[a.a,b.a,a.a+Math.PI/2,b.a+Math.PI/2].map(k=>
+    Math.abs((a.x-b.x)*Math.cos(k)+(a.z-b.z)*Math.sin(k))-project(a,k)-project(b,k)))
+}
+for(const canopy of [true,false]){
+  const plots=lots.map(lot=>{
+    const r=lot[3]/2+(canopy?.15:.71)
+    return footprint(lot,-r,r,canopy?-1.608:-1.012,canopy?6.56:6.97)
+  })
+  for(const [x,z,a] of stalls)plots.push(footprint([x,z,a],-1.88,1.88,-1.29,1.29))
+  for(const [i,p] of plots.entries()){
+    for(const [j,q] of plots.slice(0,i).entries()){
+      assert(gap(p,q)>.045,`Lots ${i} and ${j} overlap by ${-gap(p,q)}`)
+    }
+    for(const [x,z,r] of turrets){
+      const u=x-p.x,v=z-p.z,c=Math.cos(p.a),s=Math.sin(p.a)
+      const d=Math.hypot(Math.max(0,Math.abs(u*c+v*s)-p.w),Math.max(0,Math.abs(v*c-u*s)-p.d))
+      assert(d>r*1.2+.04,`Tower at ${x},${z} clips lot ${i}`)
+    }
+  }
+}
+
+for(const elevation of [.159,.619,1.36])for(const h of [.04,.12,.797]){
+  const view=camera(1080,607,-.785,elevation,42,343,374,[12,3,11])
+  const [x,y]=view.project(19,h,13)
+  const [mx,my]=view.project(19,-h,13)
+  assert.equal(mx,x)
+  assert(Math.abs(my-y-2*h*reflectionScale(view)*view.h)<1e-6,'Mirror contact detached from plane')
+}
 
 for(let minute=0;minute<1440;minute++){
   const {day,night,dusk,lamps}=daylight(minute)
@@ -20,7 +80,20 @@ assert(daylight(0).shadow.every((v,i)=>Math.abs(v-daylight(1440).shadow[i])<1e-7
 assert.equal(materialTile().length,256*256*4)
 assert.equal(materialTile(512).length,512*512*4)
 for(let i=0;i<4;i++){
-  const {mesh,smoke,homes,lid,actors}=city(i)
+  const {mesh,smoke,homes,lid,actors,lights}=city(i)
+  assert(lights.length>32 && lights.length+actors.people.length*2+3<=maxLights)
+  for(const l of lights)assert(l.position.every(Number.isFinite) && l.radius>0)
+  for(const [id,{start,end}] of homes.entries()){
+    const [x,z,yaw,w]=shopLots[id%4],side=id<4?-1:1
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    for(let k=start;k<end;k+=7){
+      const dx=mesh[k]*side-x,dz=mesh[k+2]-z
+      const u=dx*c+dz*s,v=dz*c-dx*s
+      assert.equal(Math.floor(mesh[k+6]/100),id+1)
+      assert(Math.abs(u)<=w*.5+.71 && v>=-1.608 && v<=6.97,`Shop ${id} detail outside lot at ${u},${v}`)
+    }
+  }
+  checkLayers(mesh,actors)
   const materials=new Set()
   const glass=new Set(),trim=new Set()
   for(let j=6;j<mesh.length;j+=7){
@@ -65,13 +138,115 @@ for(let i=0;i<4;i++){
 }
 assert.equal(new Set(projects.map(p=>dimensions[p.id].join(','))).size,projects.length)
 for(const {id} of projects){
-  const {mesh}=city(2,id)
+  const {mesh,actors}=city(2,id)
   assert(mesh.every(Number.isFinite))
-  assert(mesh.some((v,i)=>i%7===6 && v===32),'Missing resident in '+id)
+  checkLayers(mesh,actors)
+  const pose=actors.update(1.37).slice()
+  let changed=0
+  for(let t=0;t<45;t+=.129)assert(actors.update(t).every(Number.isFinite),id)
+  for(let i=0;i<pose.length;i+=16){
+    if(Math.abs(pose[i+7]-actors.data[i+7])>.001)changed++
+  }
+  assert(changed>=4,'Missing articulated motion in '+id)
+  assert.deepEqual(actors.update(1.37),pose,'Non-deterministic pose in '+id)
+}
+let offset=0
+const winners=new Set()
+for(const [round,{moves,times,duration,win}] of games().entries()){
+  assert.deepEqual(moves[0],[0,0])
+  assert.equal(new Set(moves.map(p=>p.join(','))).size,moves.length)
+  let blocks=0
+  for(const [i,[x,z]] of moves.entries()){
+    assert(Math.abs(x)<=7 && Math.abs(z)<=7)
+    const own=moves.slice(0,i+1).filter((_,j)=>i%2===j%2)
+    const won=own.some(([a,b])=>[[1,0],[0,1],[1,1],[1,-1]].some(([u,v])=>
+      [1,2,3,4].every(n=>own.some(([c,d])=>c===a+u*n && d===b+v*n))))
+    assert.equal(won,i===moves.length-1)
+    if(!won){
+      // A threatened five must be blocked before starting a new attack.
+      const other=moves.slice(0,i).filter((_,j)=>i%2!==j%2)
+      const threats=[]
+      for(const [a,b] of other)for(const [u,v] of [[1,0],[0,1],[1,1],[1,-1]]){
+        for(let start=-4;start<=0;start++){
+          const cells=Array.from({length:5},(_,k)=>[a+u*(k+start),b+v*(k+start)])
+          const empty=cells.filter(([p,q])=>!other.some(([c,d])=>c===p && d===q))
+          if(empty.length!==1)continue
+          const [[p,q]]=empty
+          if(Math.abs(p)<=7 && Math.abs(q)<=7 && !moves.slice(0,i).some(([c,d])=>c===p && d===q))
+            threats.push([p,q])
+        }
+      }
+      if(threats.length){
+        blocks++
+        assert(threats.some(([p,q])=>x===p && z===q))
+      }
+    }
+    if(won){
+      winners.add(i%2)
+      assert.equal(win.length,5)
+      for(const [a,b] of win)assert(own.some(([c,d])=>c===a && d===b))
+    }
+    for(const u of [.11,.43,.664,.956]){
+      const move=match(offset+times[i]+u*(times[i+1]-times[i]))
+      assert.equal(move.round,round)
+      assert.equal(move.i,i)
+      assert.equal(move.e,i%2?1:-1)
+      if(u>.61)assert.deepEqual(move.lift.map(v=>Math.round(v*1000)),[x*210,976,z*210])
+      if(u===.43)assert(move.lift[1]>1.4)
+    }
+  }
+  assert(blocks>0)
+  offset+=duration
+}
+assert.equal(winners.size,2)
+assert.deepEqual(match(0),match(offset))
+
+const pegs=new Set(),slots=new Map()
+for(const team of teams){
+  for(const {target,source,key} of team.steps){
+    assert(!pegs.has(target.join(',')),'Two beads on the same peg')
+    pegs.add(target.join(','))
+    const slot=source.join(',')
+    if(slots.has(slot))assert.equal(slots.get(slot),key)
+    slots.set(slot,key)
+  }
+  let previous,seen=0
+  for(let t=0;t<mosaicTime;t+=.011){
+    const {index,u,tip,grip}=placement(t,team)
+    if(previous)assert(Math.hypot(...tip.map((v,k)=>v-previous[k]))<.17,'Tweezer jumped')
+    previous=tip
+    if(u>.255 && u<.687)assert.equal(grip,1)
+    if(u>.688 && u<.763){
+      assert.deepEqual(tip,team.steps[index].target)
+      if(index===seen)seen++
+    }
+  }
+  assert.equal(seen,team.steps.length)
+  assert.deepEqual(placement(mosaicTime,team),placement(0,team))
+}
+for(let t=0;t<mosaicTime;t+=.017){
+  const [a,b]=teams.map(team=>placement(t,team).tip)
+  assert(Math.hypot(...a.map((v,k)=>v-b[k]))>.4,'The students crossed their tweezers')
+}
+assert.equal(pegs.size,114)
+assert.equal(slots.size,7) // Only the student filling in the lower half needs pink.
+for(const speed of [5.52,6.26,6.72]){
+  const game=simulateBall(speed)
+  assert(game.at(-1).z < -2.13 && game.at(-1).flips>0)
+  assert(game.some(f=>f.lights.includes(1)))
+  for(const [i,{x,z,score,paddles}] of game.entries()){
+    assert(Math.abs(x)<1.6 && z<1.78)
+    assert(paddles.every(p=>p>=0 && p<=1))
+    if(i>0){
+      const prev=game[i-1]
+      assert(score>=prev.score)
+      assert(Math.hypot(x-prev.x,z-prev.z)<.1,'Discontinuous ball motion')
+    }
+  }
 }
 for(const t of [2.5,3.8,5.5,7.2]){
   const {mesh}=city(0,null,{t,lift:1})
   assert(mesh.every(Number.isFinite))
   assert(mesh.length<=640000)
 }
-console.log('Passed: daylight, textures, arch, seasons, ice, skeletons, greetings, plumes, hinge, residents and flight meshes.')
+console.log('Passed: lot clearance, reflection planes, daylight, textures, arch, seasons, ice, skeletons, greetings, plumes, hinge, residents, render layers, Gomoku, bead placement, pinball and flight meshes.')

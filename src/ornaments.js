@@ -1,5 +1,5 @@
 // Seven-cell enamel badges over the shop windows match the objects inside.
-const emblems=[
+export const emblems=[
   ['1000001','1100011','1111111','1011101','1111111','0110110','0011100'],
   ['0001111','0001001','0001001','0001001','0001011','0111011','0110000'],
   ['0000000','1110111','1011101','1011101','1011101','1111111','0001000'],
@@ -23,19 +23,19 @@ export function shopTrim({box,face,beam},id,h,w,fabric,snow){
     beam(0,2.59,e*.66,2.16,-.435,.081,brass)
   }
   if(!id)return
-  const y=h+w*.399
+  const y=h+w*.453
   function plate(r,z,col){
     face(Array.from({length:8},(_,j)=>{
       const a=(j+.5)*Math.PI/4
       return [r*Math.sin(a),y+r*Math.cos(a),z]
     }),col)
   }
-  plate(.898,-.553,oak)
-  plate(.835,-.577,brass)
-  plate(.748,-.596,0x2b2040)
+  plate(.807,-.553,oak)
+  plate(.751,-.577,brass)
+  plate(.668,-.596,0x2b2040)
   const symbol=emblems[id-1]
   symbol.forEach((row,j)=>[...row].forEach((v,i)=>{
-    if(v==='1')box((i-3)*.144,y+(2.5-j)*.144,-.623,.138,.137,.062,0xffdc94,2)
+    if(v==='1')box((i-3)*.127,y+(2.5-j)*.127,-.623,.122,.121,.062,0xffdc94,2)
   }))
   for(const e of [-1,1]){
     const x=e*w*.307

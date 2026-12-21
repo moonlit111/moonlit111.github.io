@@ -1,5 +1,7 @@
+import {shopLots,waterside,turrets,stalls} from './lots.js'
 import {shopTrim,clockTrim} from './ornaments.js'
-import {cast} from './actors.js'
+import {hallTrim,roofTrim,avenue} from './campus.js'
+import {actorBase,cast} from './actors.js'
 import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
 import {installSeason} from './seasons.js'
@@ -8,7 +10,7 @@ import {makeRoom} from './rooms.js'
 // The avenue runs along +Z. One unit is about one metre.
 export function city(season,room=null,ride=null) {
   let cursor=0,building=0
-  const homes=[]
+  const homes=[],lights=[]
   let lid
   let seed = 113
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
@@ -30,10 +32,16 @@ export function city(season,room=null,ride=null) {
     ;[ox,oz,c,s]=prev
   }
   function world(x,y,z){return [(ox+c*x-s*z)*scale,y*scale+dy,(oz+s*x+c*z)*scale]}
+  function light(x,y,z,radius,color=0xff952d,strength=1){
+    const source={position:world(x,y,z),radius:radius*scale,color,strength}
+    lights.push(source)
+    return source
+  }
   // Material ids 1 masonry, 2 emissive, 3 slate, 4 road, 5 foliage, 6 timber.
   function face(p,col,k=1,m=0){
     const r=(col>>16)*k,g=(col>>8&255)*k,b=(col&255)*k
-    const points=p.map(([x,y,z])=>world(x,y,z))
+    // Joint meshes use their own local axes. The root pose applies the room scale.
+    const points=room && m>=actorBase?p:p.map(([x,y,z])=>world(x,y,z))
     for(let i=2;i<p.length;i++){
       for(const q of [points[0],points[i-1],points[i]]){
         vertices[cursor++]=q[0];vertices[cursor++]=q[1];vertices[cursor++]=q[2]
@@ -233,8 +241,8 @@ export function city(season,room=null,ride=null) {
         for(let i=-1;i<=1;i++){
           glass(i*w*.28,4.14,-.38,w*.13,h-4.6,rand()>.24)
           glass(i*w*.28,.83,-.18,w*.12,1.62,rand()>.32)
-          box(i*r,0,-.34,.22,h,.15,wood)
         }
+        for(const u of [-r,-w*.14,w*.14,r])box(u,0,-.352,.22,h,.15,wood,6)
         for(const y of [3.2,h])box(0,y,-.4,w+.3,.2,.3,wood)
         glass(0,h+.61,-.43,1,1.38,true)
       })
@@ -251,7 +259,7 @@ export function city(season,room=null,ride=null) {
       for(const side of [-1,1]){
         const u=(r+.56)*side
         face([[0,b+.35,-.84],[u,h-.23,-.84],[u,h-.23,d+.65],[0,b+.35,d+.65]],snow?0xaea9d5:tiles,side<0?.64:1.04,3)
-        beam(0,b+.34,u,h-.23,-.86,.46,ink)
+        beam(0,b+.34,u,h-.23,-.86,.356,ink)
         beam(0,b+.48,u,h-.09,-.9,.16,snow?0xf9edff:rim)
         for(const y of [0,3.2])box(side*(r-.05),y,y>0?-.4:-.15,.34,y>0?h-y:3.2,.32,wood,6)
         beam(side*r,h-1,side*(r-1.6),h,-.5,.23,wood)
@@ -260,7 +268,7 @@ export function city(season,room=null,ride=null) {
         box(u2,h,-.45,.17,(b-h)*.45,.13,wood)
         for(let j=0;j<3;j++){
           const wx=side*(r+.18)
-          box(wx,3.3,d*(j+.45)/3,.14,h-3.33,.2,wood)
+          box(wx,3.3,.28+(d*.5-.28)*j,.14,h-3.33,.2,wood)
         }
       }
       for(const y of [3.15,3.62,h-.21,h])box(0,y,-.4,w+.7,.19,.3,wood,6)
@@ -289,6 +297,7 @@ export function city(season,room=null,ride=null) {
       box(.38,1.1,-.48,.13,.13,.11,gold,2)
       const fabric=[0xbe293c,0x287a86,0x782d90,0xa53156,0x225688][style]
       shopTrim({box,face,beam},building,h,w,fabric,snow)
+      if(building)roofTrim({local,box,face,beam,cone},w,h,b,snow,building)
       for(let j=0;j<11;j++){
         const l=-r+j*w/11,t=l+w/11
         const color=j%2===0?fabric:0xffbe83
@@ -307,14 +316,21 @@ export function city(season,room=null,ride=null) {
           const length=.32+.63*(.5+.5*sin(k*21))
           cone(side*(r+.56),h-.19-length,-.34+k*.56,.019,length,.142,0xbce7ff,5)
         }
-        local(side*r*.67,d*.69,side*PI/2,()=>{
-          const bottom=h+1.18
-          box(0,bottom,.45,1.76,1.65,1.51,0xbf8467,1)
-          glass(0,bottom+.28,-.35,.89,1.22,true)
-          face([[-.9,bottom+1.61,-.32],[.9,bottom+1.61,-.32],[0,bottom+2.56,-.32]],wood)
+        // Cut each dormer cheek and roof valley at the main roof pitch.
+        const slope=(b+.58-h)/(r+.56),setback=r*.704+.34
+        local(side*setback,d*.69,side*PI/2,()=>{
+          const foot=b+.35-slope*setback,top=foot+2.46
+          const valley=y=>(y-foot)/slope
+          wall(0,foot,0,1.76,1.6,0xbf8467)
+          face([[-.88,foot+1.6,0],[.88,foot+1.6,0],[0,top,0]],wood)
+          glass(0,foot+.253,-.042,.84,1.14,true)
+          box(0,foot+.045,-.065,1.868,.128,.204,rim)
           for(const e of [-1,1]){
-            face([[0,bottom+2.61,-.63],[e*1.08,bottom+1.54,-.63],[e*1.08,bottom+1.54,1.49],[0,bottom+2.61,1.49]],snow?0xdbf2ff:slate,1,3)
-            beam(0,bottom+2.61,e*1.08,bottom+1.54,-.66,.15,rim)
+            const u=e*1.05,y=top-1.026
+            face([[e*.88,foot,0],[e*.88,foot+1.6,0],[e*.88,foot+1.6,valley(foot+1.6)]],0xb16c50,.87,1)
+            face([[0,top,-.238],[u,y,-.238],[u,y,valley(y)],[0,top,valley(top)]],snow?0xdbf2ff:slate,1,3)
+            beam(0,top,u,y,-.255,.147,rim)
+            box(e*.808,foot,-.034,.137,1.599,.094,wood)
           }
         })
         // Brackets, shutters and flower boxes
@@ -348,12 +364,13 @@ export function city(season,room=null,ride=null) {
           box(dx,4.52+i*.204,-.595,.46,.13,.084,style%2?0xab553b:0x4f4858,6)
         }
       }
-      for(let j=0;j<12;j++)box(0,b+.44,-.66+j*.68,.34,.11,.61,snow?0xe2e8ff:0x8d5469,3)
+      for(let j=0;j<12;j++)box(0,b+.36,-.625+j*.66,.34,.139,.617,snow?0xe2e8ff:0x8d5469,3)
       smoke.push(world(r*.63,h+w*.64+.32,2))
     })
   }
   function lamp(x,z,y=0){
     local(x,z,0,()=>{
+      light(0,y+2.92,0,4.52)
       box(0,y,0,.33,.32,.33,ink)
       box(0,y,0,.13,2.62,.13,ink)
       for(let h of [.3,2.24,2.5,3.24])box(0,h+y,0,h>2.42?.57:.25,.11,h>2.42?.57:.25,wood)
@@ -391,9 +408,9 @@ export function city(season,room=null,ride=null) {
   if(room){
     scale=4
     oz=3.25
-    makeRoom(room,{box,cone,arch,wall,local,face,beam,rand,pick})
+    const actors=makeRoom(room,{box,cone,arch,wall,local,face,beam,rand,pick,light},scale,oz*scale)
     if(cursor>vertices.length)throw Error('Room vertex capacity exceeded')
-    return {mesh:vertices.subarray(0,cursor),homes}
+    return {mesh:vertices.subarray(0,cursor),homes,actors,lights}
   }
   // Great hall, flanking keeps, distant bell towers.
   scale=.71;dy=2.8
@@ -422,6 +439,7 @@ export function city(season,room=null,ride=null) {
   }
   dial(0,18.3,69,3.35)
   entrance()
+  hallTrim({beam,box,wall,face})
 
   for(const a of [-1,1]){
     face([[a*6,20,69.5],[a*6,20,79],[0,28,79],[0,28,69.5]],snow?0xc0cef1:roof,1,3)
@@ -498,7 +516,8 @@ export function city(season,room=null,ride=null) {
     for(let i=0;i<20;i++)box(a*5,0,26+i*.38,.59,1+.16*i,.4,rim)
     lamp(a*4.9,33.4,4.14)
     lamp(a*5,25.9,1.1)
-    tower(a*15.3,34,0,2.6,13,9,true)
+    const [tx,tz,tr]=turrets[0]
+    tower(a*tx,tz,0,tr,13,9,true)
     tower(a*15.35,49,0,1.85,10,7)
     for(let j=0;j<3;j++){
       box(a*16.8,3,38+j*4,1.3,2,3.6,stone,1)
@@ -530,6 +549,8 @@ export function city(season,room=null,ride=null) {
     }
     for(let z of [14,29]){
       box(x,.19,z,7.3,.38,4,0x8c7597,1)
+      // The underside also closes the bridge in its reflected view.
+      face([[x-3.65,.19,z-2],[x+3.65,.19,z-2],[x+3.65,.19,z+2],[x-3.65,.19,z+2]],0x493959)
       for(const b of [-1,1]){
         box(x,.6,z+1.91*b,7,.54,.27,stone,1)
         for(let j=-3;j<=3;j++){
@@ -541,29 +562,32 @@ export function city(season,room=null,ride=null) {
       }
     }
     // Alchemy and archive towers
-    tower(a*28,31,0,3.6,a<0?14:11,a<0?9:7,true)
-    house(a*27.5,23,-a*.22,8,7.7,0xffb473,a<0?0x844189:0x9c354b,a<0?2:0)
-    house(a*28.5,17,-a*2.96,6.6,5.9,0xb37c61,0x563c77,1)
-    house(a*23.65,38,-a*.31,6.5,6.7,0x956995,0x77376a,3)
+    const [tx,tz,tr]=turrets[1]
+    tower(a*tx,tz,0,tr,a<0?14:11,a<0?9:7,true)
+    const lot=([u,v,angle,width])=>[a*u,v,a*angle,width]
+    house(...lot(waterside[0]),7.7,0xffb473,a<0?0x844189:0x9c354b,a<0?2:0)
+    house(...lot(waterside[1]),5.9,0xb37c61,0x563c77,1)
+    house(...lot(waterside[2]),6.7,0x956995,0x77376a,3)
     const offset=a<0?0:4
-    shop(offset,     a*9.8,1.9,-a*.62,7.1,6.5,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
-    shop(offset+1,   a*8.6,10.6,-a*1.44,6.9,5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
-    shop(offset+2,   a*8.4,19.5,-a*1.58,7.1,6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
-    shop(offset+3,   a*8.6,28.5,-a*1.32,7.3,6.3,0xfca35b,a<0?0xad4636:0x623668,3)
-    for(const [x,z,h] of [[4,3,4],[16,3,4],[15.4,14,4],[15.6,21,4],[22,9,5],[25,11,4],
-      [34,20,5],[35,26,6],[35,32,5],[32,37,8],[29,40,6],[18,46,6],[9,53,5],[4,53,4],[6,23.8,2.7]]){
+    shop(offset,  ...lot(shopLots[0]),6.5,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
+    shop(offset+1,...lot(shopLots[1]),5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
+    shop(offset+2,...lot(shopLots[2]),6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
+    shop(offset+3,...lot(shopLots[3]),6.3,0xfca35b,a<0?0xad4636:0x623668,3)
+    for(const [x,z,h] of [[4.06,3.55,3.47],[15.77,5.72,2.82],[15.78,11,2.34],[15.84,20.72,2.42],[22.87,8.35,4.27],[24.11,10.43,3.1],
+      [35.731,16.33,3.36],[35.4,26,4.41],[35,32,5],[34.65,37,6],[29.28,41.24,4.53],[18,46,3.28],[9,53,5],[4,53,4],[5.539,20.675,2.34]]){
       tree(a*x,z,h*(.84+.3*rand()))
     }
-    for(let z of [3.4,10.8,18,24,36])lamp(a*4.7,z,z===36?3.2:0)
-    for(let j=0;j<4;j++){
-      const x=a*(6.85+j*2.54)
-      lamp(x,32)
-      lamp(x,12.65)
-    }
+    for(let z of [1.765,10.8,18,22.657,36])lamp(a*4.7,z,z===36?3.2:0)
+    // Keep the walkways lit without burying lanterns in the shops.
+    for(const z of [7.28,32.36])lamp(a*6.23,z)
     for(let i=0;i<48;i++){
       let t=.12+rand()*2.9
       if(Math.abs(40*sin(t)-19)<3) continue
-      if(i%4===0)box(38*a*sin(t),0,27-27*cos(t),1+rand(),.5+rand()*1.16,1.5,pick(leafColors),5)
+      if(i%4===0){
+        const w=1+rand(),h=.5+rand()*1.16,color=pick(leafColors)
+        const u=38*sin(t)
+        if(Math.abs(u-19)>3.96)box(a*u,0,27-27*cos(t),w,h,1.5,color,5)
+      }
     }
     // Waterfront crenellations
     for(let j=0;j<19;j++){
@@ -617,8 +641,7 @@ export function city(season,room=null,ride=null) {
     })
   }
   for(const a of [-1,1]){
-    stall(24.4*a,21.2,-a*.14,a<0?0xb53f65:0x187577)
-    stall(34*a,21,-a*1.45,0x346ab0)
+    stalls.forEach(([x,z,angle],i)=>stall(x*a,z,angle*a,i?0x346ab0:a<0?0xb53f65:0x187577))
     // Canal coping and bridge approach
     for(const e of [-1,1]){
       for(let i=0;i<29;i++){
@@ -641,7 +664,9 @@ export function city(season,room=null,ride=null) {
   }
   // Ornamental fountain with a levitating crystal
   cone(0,.1,13,2.85,.61,2.98,stone,16)
-  cone(0,.71,13,3,snow?.06:.14,.02,snow?0x88ddff:0x4ccbec,24,snow?36:7)
+  // Flat reflective basin. Close the gap behind the raised coping.
+  cone(0,.71,13,2.95,.087,2.93,slate,24)
+  cone(0,.797,13,2.93,0,0,snow?0x88ddff:0x247caf,24,snow?36:7)
   cone(0,.7,13,1.15,1,.45,slate)
   cone(0,1.7,13,.56,.39,1.33,gold)
   for(let i=0;i<24;i++)local(0,13,tau*i/24,()=>{
@@ -650,9 +675,16 @@ export function city(season,room=null,ride=null) {
       cone(0,.9,-2.88,.18,.4,.31,slate,6)
       cone(0,1.3,-2.88,.25,.35,0,0x93f1ff,6,2)
       if(snow)frozenJet({cone,box})
-      else for(let j=0;j<9;j++){
-        const t=j/9
-        box(0,1.86+1.75*t-2.85*t*t,-1.02-1.42*t,.12,.17,.2,0x80e4ff,7)
+      else{
+        // Two ribbons form a continuous stream. The travelling droplets
+        // use the same parabola in the vertex shader.
+        const jet=(t,x,y)=>[x,1.86+1.75*t-2.81*t*t+y,-1.02-1.42*t]
+        for(let j=0;j<14;j++){
+          const a=j/14,b=(j+1)/14
+          face([jet(a,-.061,0),jet(a,.061,0),jet(b,.061,0),jet(b,-.061,0)],0x65ccfb,1,7)
+          face([jet(a,0,-.061),jet(a,0,.061),jet(b,0,.061),jet(b,0,-.061)],0x86eeff,1,7)
+        }
+        for(let k=0;k<4;k++)box(0,1.8,-1.02,.089,.092,.093,0xc2faff,43+k)
       }
     }
   })
@@ -688,9 +720,10 @@ export function city(season,room=null,ride=null) {
     box(x,y-.34,z,.15,.37,.15,0xc33833,26)
     box(x,y-.7,z,.066,.16,.066,0xffcc66,26)
   }
+  avenue({local,box,face,wall,cone,beam},season)
   installSeason(season,{box,cone,local,rand,pick,face})
   const actors=cast(season,{box,cone,face})
   if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
   lid.rest=vertices.slice(lid.start,lid.end)
-  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid,actors}
+  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid,actors,lights}
 }

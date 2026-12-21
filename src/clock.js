@@ -20,6 +20,9 @@ export function daylight(minutes){
   return {hour,day,night,dusk,lamps,shadow:[1.1*Math.cos(angle),.65-.38*Math.sin(angle)]}
 }
 
+// The cutaway buildings receive light through their west-facing window.
+export const windowDirection=([x,z])=>[1.29+.48*z,-.547*x]
+
 export function academyClock(redraw,resume){
   const $=id=>document.getElementById(id)
   const clock=$('clock'),panel=$('almanac'),slider=$('timeline'),icon=clock.querySelector('canvas')

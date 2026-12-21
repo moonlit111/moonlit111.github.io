@@ -30,6 +30,7 @@ const frag=`#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D building;
+uniform vec2 frameScale;
 uniform vec4 light;
 uniform int season;
 in vec2 uv;
@@ -47,7 +48,7 @@ float noise(vec2 p){
 }
 void main(){
   if(dot(uv,uv)>1.)discard;
-  float d=texelFetch(building,ivec2(gl_FragCoord.xy),0).a;
+  float d=texelFetch(building,ivec2(gl_FragCoord.xy*frameScale),0).a;
   if(d>.1 && d+.002<gl_FragCoord.z)discard;
   float age=parcel.x;
   vec2 p=uv*1.87+vec2(parcel.y,parcel.z);

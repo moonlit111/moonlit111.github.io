@@ -1,84 +1,167 @@
-// Chibi residents in room coordinates. The faces look along -Z. Only the
-// upper body and hands carry animation ids, keeping shoes on the floor.
-export function resident(g,x,z,yaw,seat,tint,role){
-  const {box,cone,local}=g
-  const ink=0x221829,cream=0xffefcf,brass=0xffb14e
+import {actorBase,place} from './actors.js'
+
+const {sin,cos,hypot}=Math
+export const clamp=x=>Math.min(1,Math.max(0,x))
+export const smooth=x=>clamp(x)**2*(3-2*clamp(x))
+export const mix=(a,b,u)=>a+(b-a)*u
+export function arc(a,b,t,h){
+  const u=smooth(t)
+  return [mix(a[0],b[0],u),mix(a[1],b[1],u)+4*h*u*(1-u),mix(a[2],b[2],u)]
+}
+
+// A room, its work surfaces and their occupants share one hierarchy.
+// Animated geometry is authored at the joint origin in unscaled room units.
+export function roomRig(scale,offset){
+  const nodes=[],steps=[]
+  let data
+  const joint=(material=0)=>actorBase+nodes.push(material)-1
+  const root=joint()
+  const put=(...args)=>place(data,...args)
+  function stretch(node,axis,length){
+    const i=(node-actorBase)*16+axis
+    for(let k=i;k<i+12;k+=4)data[k]*=length
+  }
+  function frame(x,z,yaw=0){
+    const node=joint()
+    steps.push(()=>put(node,root,x,0,z,yaw))
+    return node
+  }
+  function finish(){
+    data=new Float32Array(nodes.length*16)
+    nodes.forEach((v,i)=>data[i*16+13]=v)
+    function update(t,sky,weather){
+      put(root,0,0,0,offset,0,0,0,scale)
+      for(const run of steps)run(t,sky,weather)
+      return data
+    }
+    return {data,update}
+  }
+  return {root,frame,joint,put,stretch,animate:fn=>steps.push(fn),finish}
+}
+
+const ink=0x221829,cream=0xffefcf,brass=0xffb14e
+// Two articulated sleeves meet at an outward-pointing elbow. Fingers stay
+// registered to the work surface while the shoulders follow the torso.
+function arm(g,rig,side,skin,tint){
+  const {box}=g,{joint,put,stretch}=rig
+  const upper=joint(),fore=joint(),hand=joint()
+  box(0,-.139,-.5,.28,.278,1.15,tint,upper)
+  box(0,-.115,-.45,.232,.23,1.1,tint,fore)
+  box(0,-.126,-.72,.25,.252,.07,brass,fore)
+  box(0,-.121,-.86,.24,.242,.18,cream,fore)
+  box(0,-.077,0,.194,.164,.217,skin,hand)
+  box(-side*.097,-.02,-.018,.079,.094,.133,skin,hand)
+  for(const i of [-1,0,1])box(i*.063,-.096,-.091,.055,.107,.099,skin,hand)
+  function segment(id,parent,a,b){
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
+    put(id,parent,...a,Math.atan2(dx,-dz),Math.atan2(dy,hypot(dx,dz)))
+    stretch(id,2,hypot(dx,dy,dz))
+  }
+  return (parent,start,end)=>{
+    const [x,y,z]=end
+    const d=hypot(x-start[0],y-start[1],z-start[2])
+    const bend=Math.sqrt(Math.max(.004,.56**2-(d/2)**2))
+    const elbow=[mix(start[0],x,.47)+side*bend*.45,
+      Math.max(Math.min(y,start[1])-.23,mix(start[1],y,.45)-bend*.83),
+      mix(start[2],z,.47)+bend*.28]
+    segment(upper,parent,start,elbow)
+    segment(fore,parent,elbow,end)
+    put(hand,parent,x,y,z,Math.atan2(x-elbow[0],elbow[2]-z),.13)
+  }
+}
+
+export function resident(g,rig,frame,[x,z,yaw,seat],tint,role){
+  const {box,cone}=g,{joint,put,stretch}=rig
+  const base=joint(),body=joint(),head=joint(),eyes=joint()
+  const hip=seat||1.02
   const skin=[0xffb47f,0xf6a074,0xe89a63,0xffcb96][role%4]
-  const hair=[0x963c2b,0x372343,0x69364c,0x3e497c,0x85402b,0x974378,0x553233,0x51304c,0xb7bec9][role]
-  local(x,z,yaw,()=>{
-    const hip=seat||1.02,neck=hip+.82
-    const cap=(u,v,r,h,rt,col,m=32)=>cone(u,v,.01,r,h,rt,col,10,m)
-    for(const a of [-1,1]){
-      const u=a*.2,bend=seat?-.46:0
-      box(u,.08,bend-.08,.31,.23,.49,ink)
-      box(u,.21,bend-.15,.32,.081,.23,brass)
-      box(u,.28,bend,.23,Math.max(.09,hip-.19),.25,0x303052)
-      if(seat)box(u,hip-.04,-.24,.26,.23,.73,0x412b50)
-    }
-    cap(0,hip-.06,.55,.72,.375,tint,0)
-    cap(0,hip+.05,.54,.054,.531,brass,0)
-    box(0,hip+.08,-.401,.41,.54,.16,role%2?ink:cream)
-    box(0,hip+.19,.416,.55,.093,.049,brass)
-    box(0,hip+.29,.401,.18,.22,.076,cream)
-    box(0,hip+.351,.445,.106,.097,.036,tint)
-    for(const e of [-1,1])box(e*.302,hip+.23,.301,.05,.355,.12,brass)
-    for(let i=0;i<3;i++)box(.04,hip+.18+.135*i,-.493,.062,.054,.062,brass)
-    cap(0,neck-.23,.48,.19,.334,cream)
-    box(0,neck-.17,-.44,.15,.15,.105,brass,32)
-    const head=neck-.035
-    box(0,head,0,.81,.76,.72,skin,32)
-    box(0,head+.32,.1,.94,.46,.74,hair,32)
-    box(0,head+.68,.018,.82,.16,.68,hair,32)
-    box(0,head+.04,.29,.88,.51,.28,hair,32)
-    for(const a of [-1,1]){
-      box(a*.4,head+.11,-.18,.105,.52,.33,hair,32)
-      box(a*.436,head+.21,-.055,.084,.144,.146,skin,32)
-      box(a*.175,head+.263,-.382,.102,.127,.056,ink,35)
-      box(a*.175,head+.343,-.418,.043,.037,.018,cream,35)
-      box(a*.184,head+.441,-.38,.16,.031,.059,hair,32)
-      box(a*.24,head+.17,-.378,.12,.065,.028,0xec6c57,32)
-      box(a*.26,head+.52,-.334,.26,.19,.17,hair,32)
-      if(role===2||role===3||role===4){
-        for(const d of [-1,1]){
-          box(a*.179,head+.29+d*.104,-.434,.267,.034,.04,ink,32)
-          box(a*.179+d*.124,head+.203,-.434,.034,.19,.04,ink,32)
-        }
-        box(0,head+.314,-.436,.12,.034,.04,brass,32)
+  const hair=[0x963c2b,0x372343,0x69364c,0x3e497c,0x85402b,0x974378,0x553233,0x51304c,0xb7bec9,0x265871][role]
+  const cap=(y,r,h,rt,col,m=head)=>cone(0,y,.01,r,h,rt,col,10,m)
+  const sides=[-1,1]
+  const shoe=role===1?joint():0
+  const arms=sides.map(a=>arm(g,rig,a,skin,tint))
+  for(const a of sides){
+    const u=a*.2,bend=seat?-.46:0
+    const foot=shoe && a===-1?shoe:base
+    const heel=foot===base?0:bend+.164
+    box(u,.08,bend-.08-heel,.31,.23,.49,ink,foot)
+    box(u,.21,bend-.15-heel,.32,.081,.23,brass,foot)
+    box(u,.28,bend,.23,Math.max(.09,hip-.19),.25,0x303052,base)
+    if(seat)box(u,hip-.04,-.24,.26,.23,.73,0x412b50,base)
+  }
+  cap(-.08,.54,.73,.375,tint,body)
+  cap(.035,.536,.058,.523,brass,body)
+  box(0,.08,-.401,.41,.54,.16,role%2?ink:cream,body)
+  for(let i=0;i<3;i++)box(.04,.18+.135*i,-.493,.062,.054,.062,brass,body)
+  // Scalloped cape, double piping and a four-point academy brooch.
+  for(let i=-2;i<=2;i++){
+    const y=.12+Math.abs(i)*.055
+    box(i*.155,y,.423-Math.abs(i)*.05,.159,.52-y,.104,0x382541,body)
+    box(i*.155,y,.481-Math.abs(i)*.05,.156,.044,.026,brass,body)
+  }
+  for(const a of sides)box(0,.297-a*.034,.489,a>0?.058:.18,a>0?.205:.062,.027,cream,body)
+  cap(.59,.48,.19,.334,cream,body)
+  box(0,.65,-.44,.15,.15,.105,brass,body)
+  box(0,0,0,.81,.76,.72,skin,head)
+  box(0,.32,.1,.94,.46,.74,hair,head)
+  box(0,.68,.018,.82,.16,.68,hair,head)
+  box(0,.04,.29,.88,.51,.28,hair,head)
+  box(0,.122,-.372,.125,.035,.038,0xa44851,head)
+  box(-.05,.49,-.367,.21,.23,.17,hair,head)
+  for(const a of sides){
+    box(a*.4,.11,-.18,.105,.52,.33,hair,head)
+    box(a*.436,.21,-.055,.084,.144,.146,skin,head)
+    box(a*.175,-.06,-.382,.102,.127,.056,ink,eyes)
+    box(a*.175,.02,-.418,.043,.037,.018,cream,eyes)
+    box(a*.184,.441,-.38,.16,.031,.059,hair,head)
+    box(a*.24,.17,-.378,.12,.065,.028,0xec6c57,head)
+    box(a*.26,.52,-.334,.26,.19,.17,hair,head)
+    if(role>=2 && role<=4){
+      for(const d of sides){
+        box(a*.179,.29+d*.104,-.434,.267,.034,.04,ink,head)
+        box(a*.179+d*.124,.203,-.434,.034,.19,.04,ink,head)
       }
+      box(0,.314,-.436,.12,.034,.04,brass,head)
     }
-    box(.02,head+.122,-.372,.125,.035,.038,0xa44851,32)
-    box(-.05,head+.49,-.367,.21,.23,.17,hair,32)
-    if(role===1||role===5){
-      for(const a of [-1,1]){
-        box(a*.495,head+.27,0,.157,.41,.42,ink,32)
-        box(a*.573,head+.32,0,.048,.264,.28,brass,32)
-        box(a*.445,head+.51,.05,.115,.39,.15,tint,32)
-      }
-      box(0,head+.851,.05,.88,.095,.15,tint,32)
-    }else if(role===6||role===8){
-      box(0,head+.757,.13,.43,.32,.35,hair,32)
-      box(0,head+.85,.13,.48,.09,.38,brass,32)
-    }else{
-      cap(0,head+.64,.66,.085,.67,tint)
-      cap(0,head+.721,.672,.012,.006,tint)
-      cap(0,head+.72,.48,.28,.36,tint)
-      cap(0,head+.77,.487,.088,.45,brass)
-      cap(0,head+.99,.37,.45,.04,tint)
-      box(0,head+1.377,0,.117,.133,.119,brass,32)
+  }
+  if(role===1||role===5||role===9){
+    for(const a of sides){
+      box(a*.495,.27,0,.157,.41,.42,ink,head)
+      box(a*.573,.32,0,.048,.264,.28,brass,head)
+      box(a*.61,.39,0,.031,.122,.136,tint,head)
+      box(a*.445,.51,.05,.115,.39,.15,tint,head)
     }
-    // Cuffed sleeves and independently moving hands.
-    for(const a of [-1,1]){
-      const m=a>0?33:34, level=hip+(role===0?.55:role===1?.79:role===6||role===8?.79:role===7?.9:role===5?.91:.67)
-      const reach=role===1?1.55:role===0?.96:role===7?1.07:1.13
-      box(a*.433,hip+.36,-.06,.273,.34,.34,tint)
-      box(a*.433,level-.12,-reach*.47,.221,.215,reach*.84,tint,m)
-      box(a*.433,level-.13,-reach*.85,.235,.24,.14,cream,m)
-      box(a*.433,level-.077,-reach,.19,.17,.215,skin,m)
-      box(a*.338,level-.015,-reach,.084,.091,.126,skin,m)
-      if(role===7&&a===1)box(a*.433,level-.088,-reach-.071,.057,.43,.044,brass,m)
-      if(role===0&&a===1)box(a*.433,level-.136,-reach-.166,.102,.11,.122,0xf35f48,m)
-      if(role===0)box(a*.433,level-.08,-reach-.142,.059,.19,.063,brass,m)
-      if((role===6||role===8)&&a>0)box(a*.433,level-.09,-reach-.134,.16,.092,.16,role===6?ink:cream,m)
-    }
-  })
+    box(0,.851,.05,.88,.095,.15,tint,head)
+  }else if(role===6||role===8){
+    box(0,.757,.13,.43,.32,.35,hair,head)
+    box(0,.85,.13,.48,.09,.38,brass,head)
+    box(0,.91,.14,.83,.056,.067,brass,head)
+    box(.415,.886,.14,.12,.13,.12,tint,head)
+    for(let i=0;i<3;i++)box(.455,.805-i*.125,.14,.064,.11,.07,i%2?cream:tint,head)
+  }else{
+    cap(.64,.66,.085,.67,tint)
+    cap(.721,.672,.012,.006,tint)
+    cap(.72,.48,.28,.36,tint)
+    cap(.77,.487,.088,.45,brass)
+    cap(.99,.37,.45,.04,tint)
+    box(0,1.377,0,.117,.133,.119,brass,head)
+    for(const a of sides)box(0,1.14-a*.036,.245,a>0?.047:.15,a>0?.18:.054,.09,cream,head)
+  }
+
+  // Hands are specified from left to right in the work surface's X axis.
+  const c=cos(yaw),s=sin(yaw)
+  return (time,hands,{lean=.09,look=0,nod=-.12,sway=0,shift=0,rise=0,pedal=0,tilt=0}={})=>{
+    const t=time+role*1.61,up=hip+rise+.014*sin(t*2.7)
+    put(base,frame,x,0,z,yaw)
+    if(shoe)put(shoe,base,0,0,-.296,0,pedal)
+    put(body,base,sway,up,-shift,0,-lean)
+    put(head,body,0,.785,0,look+.047*sin(t*1.13),lean+nod+.027*cos(t*2),tilt+.034*sin(t*1.7))
+    put(eyes,head,0,.323,0)
+    stretch(eyes,1,1-.94*smooth((.105-Math.abs(t%3.81-1.6))/.076))
+    arms.forEach((reach,i)=>{
+      const [u,v,w]=hands[c<0?1-i:i],dx=u-x,dz=w-z
+      const start=[sway+sides[i]*.404,up+.55*cos(lean)-.065*sin(lean),-shift-.55*sin(lean)-.065*cos(lean)]
+      reach(base,start,[c*dx+s*dz,v,c*dz-s*dx])
+    })
+  }
 }

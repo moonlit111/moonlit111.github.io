@@ -1,3 +1,5 @@
+import {campusLife} from './campus.js'
+
 // Each joint occupies four RGBA texels. Three affine rows move the mesh.
 // The last texel stores the character id for picking in the same depth pass.
 const {sin,cos,PI,atan2}=Math
@@ -7,7 +9,7 @@ const pulse=(t,a,b,r=.45)=>smooth((t-a)/r)*smooth((b-t)/r)
 const wrap=a=>atan2(sin(a),cos(a))
 export const actorBase=1000, pickBase=16
 
-function place(data,node,parent,x,y,z,yaw=0,pitch=0,roll=0,size=1){
+export function place(data,node,parent,x,y,z,yaw=0,pitch=0,roll=0,size=1){
   const i=(node-actorBase)*16,j=(parent-actorBase)*16
   const c=cos(yaw),s=sin(yaw),a=cos(pitch),b=sin(pitch),r=cos(roll),v=sin(roll)
   for(let k=0;k<3;k++){
@@ -195,6 +197,7 @@ function character(i,season,g,joint){
 
 export function cast(season,g){
   const owners=[]
+  const scenery=campusLife(g,season,()=>actorBase+owners.push(-pickBase)-1)
   const people=coats.map((_,i)=>character(i,season,g,()=>actorBase+owners.push(i)-1))
   const data=new Float32Array(owners.length*16)
   for(let j=0;j<owners.length;j++)data[j*16+12]=pickBase+owners[j]
@@ -212,6 +215,7 @@ export function cast(season,g){
     const put=(node,parent,x,y,z,yaw,pitch,roll,size)=>place(data,node,parent,x,y,z,yaw,pitch,roll,size)
     const rain=smooth((weather[1]-.12)*2)
     const night=smooth((light.lamps-.4)*2.4)
+    scenery(t,put)
     people.forEach((j,i)=>{
       const elapsed=t-greetings[i]
       const mobile=i===10||((i===6||i===7)&&season===3)
