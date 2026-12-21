@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
-import {grandEscape,clapBeat,syllable} from '../src/escape.js'
+import {grandEscape,clapBeat} from '../src/escape.js'
 import {keyboard,keyPose,score,setPiece,demo,liveScore,scoreTime,stageTime} from '../src/keyboard.js'
 import {adjacent} from '../src/songbook.js'
 import {cues} from '../src/cues.js'
@@ -88,27 +88,19 @@ for(const [album,tracks] of Object.entries(albums)){
     const data=readFileSync(new URL(encodeURIComponent(names[i]),folder))
     const song=score(readMidi(Uint8Array.from(data).buffer))
     assert.equal(Math.floor(song.duration),track.duration)
-    const choir=grandEscape(song)
-    assert.equal(!!choir,track.title.startsWith('グランドエスケープ'))
-    if(choir){
-      assert.equal(choir.id,track.duration)
-      assert(choir.start<choir.bars[0] && choir.bars.at(-1)<choir.end && choir.end<song.duration)
-      assert.equal(clapBeat(choir,choir.bars[1]),16)
-      assert.equal(syllable(choir,choir.start-1),0)
-      assert(syllable(choir,choir.start+1.35)>0)
-      assert.equal(syllable(choir,choir.end+1),0)
-      for(const speed of [50,75,100,125,150]){
-        const path='../assets/audio/escape-'+choir.id+'-'+speed+'.mp3'
-        const bytes=statSync(new URL(path,import.meta.url)).size
-        assert(Math.abs(bytes/12000*speed/100-(choir.end-choir.start))<.22)
-      }
+    const claps=grandEscape(song)
+    assert.equal(!!claps,track.title.startsWith('グランドエスケープ'))
+    if(claps){
+      assert.equal(claps.id,track.duration)
+      assert(claps.start<claps.bars[0] && claps.bars.at(-1)<song.duration)
+      assert.equal(clapBeat(claps,claps.bars[1]),16)
       for(const seed of [0,.16,.37,.45,.56,.63,.95]){
-        const performance=liveScore(song,()=>seed,choir)
-        assert(performance.slips.every(s=>s.at<choir.start || s.at>choir.end))
+        const performance=liveScore(song,()=>seed,claps)
+        assert(performance.slips.every(s=>s.at<claps.start || s.at>claps.bars.at(-1)))
         setPiece(performance)
-        for(const t of choir.bars){
-          const elapsed=stageTime(t)-stageTime(choir.start)
-          assert(Math.abs(elapsed-(t-choir.start))<1e-8)
+        for(const t of claps.bars){
+          const elapsed=stageTime(t)-stageTime(claps.start)
+          assert(Math.abs(elapsed-(t-claps.start))<1e-8)
           assert(Math.abs(scoreTime(stageTime(t))-t)<1e-8)
         }
       }

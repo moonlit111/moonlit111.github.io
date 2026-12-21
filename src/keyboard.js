@@ -108,14 +108,14 @@ export function setPiece(next){piece=next}
 // Keep the original notes intact. Insert a short hesitation before a chord,
 // then play that chord in full. Keys, hands and audio use the same timeline.
 const hesitation=1.65
-export function liveScore(original,random=Math.random,choir){
+export function liveScore(original,random=Math.random,claps){
   if(original.duration<8)return original
   const slips=[],notes=[]
   let due=Math.min(original.duration*(.38+random()*.29),18+random()*24),delay=0,phrase=0
   for(const [i,n] of original.notes.entries()){
-    // A recorded phrase cannot wait for the pianist to recover.
-    const singing=choir && n.start>=choir.start-1 && n.start<=choir.end+.5
-    if(!singing && i && n.start>=due && n.start<original.duration-3 && n.start-original.notes[i-1].start>.075){
+    // Keep the audience's clapping in continuous motion through the phrase.
+    const clapping=claps && n.start>=claps.start-1 && n.start<=claps.bars.at(-1)
+    if(!clapping && i && n.start>=due && n.start<original.duration-3 && n.start-original.notes[i-1].start>.075){
       const direction=random()<.5?1:-1
       const chord=original.notes.slice(i,after(original.notes,n.start+.07))
       const key=[n.key+direction,n.key-direction].find(k=>k>=21 && k<=108 && !chord.some(m=>m.key===k))

@@ -95,17 +95,10 @@ export function dialogue(el){
     const pick=topic=>draw(moments[topic])
     const stage=zone==='stage'
     if(stage && !Number.isFinite(recital))return pick('curtain')
-    if(zone==='piano' && Number.isFinite(practice)){
-      const t=scoreTime(practice),a=piece.escape
-      if(a && t>=a.start && t<a.end)return pick('accompaniment')
-      if(stumble(practice))return pick('recover')
-    }
+    if(zone==='piano' && Number.isFinite(practice) && stumble(practice))return pick('recover')
     if(Number.isFinite(recital)){
       const t=scoreTime(recital),a=piece.escape
-      if(a && t>=a.start && t<a.end){
-        if(stage)return pick('accompaniment')
-        return pick(clapBeat(a,t)<76.5?'clap':'choir')
-      }
+      if(a && t>=a.start && clapBeat(a,t)<76.5)return pick(stage?'rhythm':'clap')
       const topic=stage?onStage(person,recital):person.origin?'balcony':'listening'
       if(stage && !['stage','duet','helper'].includes(topic))return pick(topic)
       if(!stage){

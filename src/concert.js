@@ -20,7 +20,7 @@ export function concert(enable,redraw,resume){
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
   let cue
   const perform=()=>{
-    const escape=grandEscape(source)
+    const escape=hall?grandEscape(source):undefined
     const track=slips.checked?liveScore(source,Math.random,escape):source
     setPiece({...track,escape,cue:hall?cue:undefined})
   }
@@ -139,10 +139,6 @@ export function concert(enable,redraw,resume){
     running=true
     if(!audio)return
     audio.performanceActive(true)
-    const {escape}=piece
-    if(escape && position<stageTime(escape.end)){
-      audio.choir(escape,anchor+stageTime(escape.start)/speed,speed)
-    }
     next=after(piece.notes,Math.max(-1,position-5*speed))
     cycle=0
     queue()

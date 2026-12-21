@@ -1,6 +1,6 @@
 import {stageCenter} from './grand.js'
 import {piece,scoreTime} from './keyboard.js'
-import {clapBeat,syllable} from './escape.js'
+import {clapBeat} from './escape.js'
 import {mix,resident,smooth} from './residents.js'
 
 const {sin,cos,atan2,hypot}=Math
@@ -31,12 +31,11 @@ function faceStage(x,z,yaw=0){
 
 // Hands meet at chest height on the beat. Lift away from the table or
 // rail before turning the palms in. Keep a little individual timing.
-function chorus(sky,seed,pose,hands){
+function clap(sky,seed,pose,hands){
   if(!piece.escape)return
   const time=scoreTime(sky.recital)
-  if(time<piece.escape.start || time>piece.escape.end)return
+  if(time<piece.escape.start || time>piece.escape.bars.at(-1))return
   const variation=sin(seed*13.47)
-  pose.singing=syllable(piece.escape,time-.024*variation)*(.82+.18*cos(seed))
   const beat=clapBeat(piece.escape,time-.023*variation)
   const lift=smooth((beat+1.92)/1.41)*smooth((77.57-beat)/1.24)
   if(!lift)return
@@ -75,7 +74,7 @@ export function listen(sky,x,z,yaw,pose,hands){
     hand[1]=mix(hand[1],1.372,weight)
     hand[2]=mix(hand[2],x*sin(twist)+z*cos(twist),weight)
   })
-  chorus(sky,x+z,pose,hands)
+  clap(sky,x+z,pose,hands)
 }
 
 const arrival=(sky,index)=>gathering(sky)-(index*7%22)*.097
@@ -115,7 +114,7 @@ export function balcony(g,rig,cast){
         mix(-.24,(10.632-z)/size-.049,lean)])
       const posture={lean:lean*(.433+.045*sin(i)+.016*breath),look:target*lean,
         nod:pitch*lean+.03*breath,tilt:.041*sin(t*.71+i),sway:.018*breath}
-      chorus(sky,i,posture,hands)
+      clap(sky,i,posture,hands)
       pose(t,hands,posture)
     })
   })
