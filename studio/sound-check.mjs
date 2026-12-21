@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
-import {grandEscape,clapBeat,clapTimes} from '../src/escape.js'
+import {grandEscape,closestClap,clapDelay} from '../src/escape.js'
 import {keyboard,keyPose,score,setPiece,demo,liveScore,scoreTime,stageTime} from '../src/keyboard.js'
 import {adjacent} from '../src/songbook.js'
 import {cues} from '../src/cues.js'
@@ -93,12 +93,18 @@ for(const [album,tracks] of Object.entries(albums)){
     if(claps){
       assert.equal(claps.id,track.duration)
       assert(claps.start<claps.bars[0] && claps.bars.at(-1)<song.duration)
-      assert.equal(clapBeat(claps,claps.bars[1]),16)
-      const beats=clapTimes(claps)
-      assert.equal(beats.length,77)
-      for(const [i,t] of beats.entries()){
-        assert(Math.abs(clapBeat(claps,t)-i)<1e-8)
-        if(i)assert(t-beats[i-1]>.4 && t-beats[i-1]<.46)
+      const beats=claps.claps.map(c=>c.start)
+      assert.equal(beats.length,claps.id===335?63:60)
+      assert.equal(claps.claps[0].beat,0)
+      assert.equal(claps.claps.at(-1).beat,76)
+      for(const [i,cue] of claps.claps.entries()){
+        assert.equal(closestClap(claps,cue.start),cue)
+        assert(song.notes.some(n=>n.start===cue.start))
+        if(i)assert(cue.start-beats[i-1]>.33)
+        assert(![6,21,22,31,46,47,48,49,59,60,61,62,63,75].includes(cue.beat))
+        const delays=[0,1,2,3].map(s=>clapDelay(cue.beat,s))
+        assert.equal(delays[0],0)
+        assert(delays[3]<.036 && delays.slice(1).every((t,j)=>t>delays[j]))
       }
       for(const seed of [0,.16,.37,.45,.56,.63,.95]){
         const performance=liveScore(song,()=>seed,claps)

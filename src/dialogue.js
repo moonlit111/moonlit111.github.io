@@ -10,7 +10,7 @@ import {match} from './gomoku.js'
 import {mosaic} from './beads.js'
 import {orders} from './workshops.js'
 import {pinGames,volleys} from './pinball.js'
-import {clapBeat,lastClap} from './escape.js'
+import {closestClap} from './escape.js'
 
 // A balcony visitor keeps the identity and stories of their home model.
 export function identity(actors,person,room){
@@ -98,7 +98,7 @@ export function dialogue(el){
     if(zone==='piano' && Number.isFinite(practice) && stumble(practice))return pick('recover')
     if(Number.isFinite(recital)){
       const t=scoreTime(recital),a=piece.escape
-      if(a && t>=a.start && clapBeat(a,t)<lastClap+.5)return pick(stage?'rhythm':'clap')
+      if(a && Math.abs(t-closestClap(a,t)?.start)<.3)return pick(stage?'rhythm':'clap')
       const topic=stage?onStage(person,recital):person.origin?'balcony':'listening'
       if(stage && !['stage','duet','helper'].includes(topic))return pick(topic)
       if(!stage){

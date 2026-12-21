@@ -25,7 +25,7 @@ The piano.mp3 bank uses [Versilian Community Sample Library](https://github.com/
 
 The actions.mp3 and outside.mp3 banks use edited, filtered and layered excerpts. The voices use only laughter and nonverbal vocalizations. The crowd combines overlapping fragments of those same sounds. Stone and bead impacts, wind sweeps and the musical sparkles are synthesized. The sample regions are in src/samples.js.
 
-The claps.mp3 bank contains eight synthesized stereo handclaps for the hall audience, with separate floor and balcony timing and short room reflections. It contains no singing or concert recording.
+The claps.mp3 bank contains eight synthesized stereo handclaps with short room reflections. The hall plays them in four groups at each marked piano attack. It contains no singing or concert recording.
 
 - cicifyre · [Voice Clip Packs for Visual Novels and RPGs](https://github.com/zuujis-cc0/opengameart-sound-effect-10/tree/main/voice-clip-packs-for-visual-novels-and-rpgs) · laughter, short exclamations and distant crowd
 - Ylmir · [Rain](https://github.com/zuujis-cc0/opengameart-sound-effect-11/tree/main/rain-loopable)

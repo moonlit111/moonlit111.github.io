@@ -1,6 +1,6 @@
 import {stageCenter} from './grand.js'
 import {piece,scoreTime} from './keyboard.js'
-import {clapBeat,lastClap} from './escape.js'
+import {closestClap,clapDelay} from './escape.js'
 import {mix,resident,smooth} from './residents.js'
 
 const {sin,cos,atan2,hypot}=Math
@@ -35,12 +35,14 @@ function clap(sky,seed,pose,hands){
   if(!piece.escape)return
   const time=scoreTime(sky.recital)
   if(time<piece.escape.start || time>piece.escape.bars.at(-1))return
+  const cue=closestClap(piece.escape,time)
+  if(!cue)return
   const variation=sin(seed*13.47)
-  const beat=clapBeat(piece.escape,time-.023*variation)
-  const lift=smooth((beat+1.92)/1.41)*smooth((lastClap+1.57-beat)/1.24)
+  const section=Math.floor(Math.abs(seed)*7)%4
+  const distance=Math.abs(time-cue.start-clapDelay(cue.beat,section))
+  const lift=smooth((.78-distance)/.46)
   if(!lift)return
-  const phase=Math.min(lastClap+.5,Math.max(-.5,beat))
-  const open=smooth((Math.abs(phase-Math.round(phase))-.054)/.41)
+  const open=smooth((distance-.028)/.16)
   const angle=pose.twist||0,c=cos(angle),s=sin(angle)
   pose.lean=mix(pose.lean,.054+.027*(1-open),lift)
   pose.nod-=(1-open)*.063*lift

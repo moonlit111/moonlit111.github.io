@@ -1,4 +1,5 @@
 import {samples} from './samples.js'
+import {clapDelay} from './escape.js'
 
 const url=name=>new URL('../assets/audio/'+name+'.mp3',import.meta.url).href+new URL(import.meta.url).search
 const seasons=['spring','summer','autumn','winter']
@@ -227,27 +228,30 @@ export function mixer(ctx,report){
   // Limit simultaneous voices even when a file contains enormous chords.
   let pedals=gain(bus.piano,1)
   let audience=gain(bus.effects,1)
-  const voices=new Set()
+  const voices=new Set(),clapSources=new Set()
   function silence(){
     fade(pedals,0,.015)
     fade(audience,0,.008)
-    for(const node of voices)node.stop(ctx.currentTime+.085)
-    voices.clear()
+    for(const group of [voices,clapSources]){
+      for(const node of group)node.stop(ctx.currentTime+.085)
+      group.clear()
+    }
     pedals=gain(bus.piano,1)
     audience=gain(bus.effects,1)
   }
-  function clap(beat,when){
+  function clap({beat,level},when,speed){
     if(!on || !banks.claps)return
-    const variants=samples.claps
-    const [offset,length]=variants[(beat*3+Math.floor(beat/8))%variants.length]
-    const src=ctx.createBufferSource()
-    src.buffer=banks.claps
-    src.playbackRate.value=1+.032*Math.sin(beat*2.31)
-    const strength=(beat%4===0?.43:.35)+.032*Math.sin(beat*1.43)
-    src.connect(gain(audience,strength))
-    src.start(when,offset,length)
-    voices.add(src)
-    src.onended=()=>voices.delete(src)
+    for(const [section,pan] of [-.22,.28,.59,-.64].entries()){
+      const [offset,length]=samples.claps[(beat*3+section*5+Math.floor(beat/8))%samples.claps.length]
+      const src=ctx.createBufferSource()
+      src.buffer=banks.claps
+      const variation=Math.sin(beat*1.43+section*2.5)
+      src.playbackRate.value=1+.038*variation
+      voice(src,audience,level*(section<2?.215:.15)*(1+.16*variation),pan)
+      src.start(when+clapDelay(beat,section)/speed,offset,length)
+      clapSources.add(src)
+      src.onended=()=>clapSources.delete(src)
+    }
   }
   function note(n,when,elapsed,speed=1){
     // Defer distant notes if the longer background queue fills the voice pool.

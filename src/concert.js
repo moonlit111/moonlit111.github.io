@@ -1,6 +1,6 @@
 import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} from './keyboard.js'
 import {readMidi} from './midi.js'
-import {grandEscape,clapTimes} from './escape.js'
+import {grandEscape} from './escape.js'
 import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
 import {prelude,performancePhase} from './grand.js'
 import {castleRoute,sharesRecital} from './castleMap.js'
@@ -23,7 +23,7 @@ export function concert(enable,redraw,resume){
     const escape=hall?grandEscape(source):undefined
     const track=slips.checked?liveScore(source,Math.random,escape):source
     setPiece({...track,escape,cue:hall?cue:undefined})
-    claps=escape?clapTimes(escape).map(stageTime):[]
+    claps=escape?escape.claps.map(c=>({...c,start:stageTime(c.start)})):[]
   }
   function controls(){
     const idle=hall&&!loaded
@@ -119,10 +119,9 @@ export function concert(enable,redraw,resume){
     const horizon=t+(document.hidden?1.6:.32)*speed
     // Use the transport clock even when a render frame spans a beat.
     // Skip stale strikes instead of replaying a burst after a long stall.
-    while(nextClap<claps.length && claps[nextClap]<=horizon){
-      const when=anchor+claps[nextClap]/speed
-      if(when>=clock()-.045)audio.clap(nextClap,when)
-      nextClap++
+    while(nextClap<claps.length && claps[nextClap].start<=horizon && audio.loaded('claps')){
+      const cue=claps[nextClap++],when=anchor+cue.start/speed
+      if(when>=clock()-.02)audio.clap(cue,when,speed)
     }
     for(let i=0;i<512;i++){
       if(next===piece.notes.length){
@@ -147,8 +146,7 @@ export function concert(enable,redraw,resume){
     running=true
     if(!audio)return
     audio.performanceActive(true)
-    nextClap=claps.findIndex(at=>at>=position)
-    if(nextClap<0)nextClap=claps.length
+    nextClap=after(claps,position-.00001)
     if(nextClap<claps.length)audio.load('claps')
     next=after(piece.notes,Math.max(-1,position-5*speed))
     cycle=0
