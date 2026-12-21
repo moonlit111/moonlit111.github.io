@@ -11,7 +11,7 @@
     // Pages gives all files in one deployment the same Last-Modified date.
     // Relative imports do not inherit their parent's query string.
     const build=Math.floor(Date.parse(document.lastModified)/1000)
-    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects escape flight gomoku grand greatHall ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers voices weather workshops'
+    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects flight gomoku grand greatHall ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers voices weather workshops'
     const imports={}
     for(const path of [...modules.split(' ').map(m=>'./src/'+m+'.js'),'./assets/spells.js']){
       imports[path]=path+'?v='+build

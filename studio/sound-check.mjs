@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
-import {grandEscape,closestClap,clapDelay} from '../src/escape.js'
 import {keyboard,keyPose,score,setPiece,demo,liveScore,scoreTime,stageTime} from '../src/keyboard.js'
 import {adjacent} from '../src/songbook.js'
 import {cues} from '../src/cues.js'
@@ -88,35 +87,6 @@ for(const [album,tracks] of Object.entries(albums)){
     const data=readFileSync(new URL(encodeURIComponent(names[i]),folder))
     const song=score(readMidi(Uint8Array.from(data).buffer))
     assert.equal(Math.floor(song.duration),track.duration)
-    const claps=grandEscape(song)
-    assert.equal(!!claps,track.title.startsWith('グランドエスケープ'))
-    if(claps){
-      assert.equal(claps.id,track.duration)
-      assert(claps.start<claps.bars[0] && claps.bars.at(-1)<song.duration)
-      const beats=claps.claps.map(c=>c.start)
-      assert.equal(beats.length,claps.id===335?63:60)
-      assert.equal(claps.claps[0].beat,0)
-      assert.equal(claps.claps.at(-1).beat,76)
-      for(const [i,cue] of claps.claps.entries()){
-        assert.equal(closestClap(claps,cue.start),cue)
-        assert(song.notes.some(n=>n.start===cue.start))
-        if(i)assert(cue.start-beats[i-1]>.33)
-        assert(![6,21,22,31,46,47,48,49,59,60,61,62,63,75].includes(cue.beat))
-        const delays=[0,1,2,3].map(s=>clapDelay(cue.beat,s))
-        assert.equal(delays[0],0)
-        assert(delays[3]<.036 && delays.slice(1).every((t,j)=>t>delays[j]))
-      }
-      for(const seed of [0,.16,.37,.45,.56,.63,.95]){
-        const performance=liveScore(song,()=>seed,claps)
-        assert(performance.slips.every(s=>s.at<claps.start || s.at>claps.bars.at(-1)))
-        setPiece(performance)
-        for(const t of beats){
-          const elapsed=stageTime(t)-stageTime(claps.start)
-          assert(Math.abs(elapsed-(t-claps.start))<1e-8)
-          assert(Math.abs(scoreTime(stageTime(t))-t)<1e-8)
-        }
-      }
-    }
     assert(song.notes.every(n=>n.start>=0 && n.up>n.start && n.end>=n.up))
     tracksChecked++
   }

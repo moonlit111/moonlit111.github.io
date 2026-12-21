@@ -1,6 +1,5 @@
 import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} from './keyboard.js'
 import {readMidi} from './midi.js'
-import {grandEscape} from './escape.js'
 import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
 import {prelude,performancePhase} from './grand.js'
 import {castleRoute,sharesRecital} from './castleMap.js'
@@ -18,12 +17,10 @@ export function concert(enable,redraw,resume){
   let hall=false,loaded=false,practice,selection,source=demo,speed=1,feedback='',loading=false
   let libraryMode='order',localMode='once'
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
-  let cue,claps=[],nextClap=0
+  let cue
   const perform=()=>{
-    const escape=hall?grandEscape(source):undefined
-    const track=slips.checked?liveScore(source,Math.random,escape):source
-    setPiece({...track,escape,cue:hall?cue:undefined})
-    claps=escape?escape.claps.map(c=>({...c,start:stageTime(c.start)})):[]
+    const track=slips.checked?liveScore(source):source
+    setPiece(hall?{...track,cue}:track)
   }
   function controls(){
     const idle=hall&&!loaded
@@ -117,12 +114,6 @@ export function concert(enable,redraw,resume){
     // Animation frames may stop and timers may be coalesced in a hidden tab.
     if(!piece.loop && t>=piece.duration){update();return}
     const horizon=t+(document.hidden?1.6:.32)*speed
-    // Use the transport clock even when a render frame spans a beat.
-    // Skip stale strikes instead of replaying a burst after a long stall.
-    while(nextClap<claps.length && claps[nextClap].start<=horizon && audio.loaded('claps')){
-      const cue=claps[nextClap++],when=anchor+cue.start/speed
-      if(when>=clock()-.02)audio.clap(cue,when,speed)
-    }
     for(let i=0;i<512;i++){
       if(next===piece.notes.length){
         if(!piece.loop)return
@@ -146,8 +137,6 @@ export function concert(enable,redraw,resume){
     running=true
     if(!audio)return
     audio.performanceActive(true)
-    nextClap=after(claps,position-.00001)
-    if(nextClap<claps.length)audio.load('claps')
     next=after(piece.notes,Math.max(-1,position-5*speed))
     cycle=0
     queue()

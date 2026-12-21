@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {actorBase} from '../src/actors.js'
 import {castleScale} from '../src/castleMap.js'
 import {prelude} from '../src/grand.js'
-import {liveScore,piece,score,setPiece} from '../src/keyboard.js'
+import {liveScore,score,setPiece} from '../src/keyboard.js'
 
 // Use the same triangle stream as both renderers. Boxes start with a front
 // and back quad, then the right, left and top. Read the actual dimensions
@@ -28,7 +28,7 @@ function solid([point,x,y,z],tolerance){
 
 export function checkClearance({mesh,actors},scene='room'){
   const stage=['solo','duet','exit'].includes(scene),audience=scene==='audience'
-  const duet=scene==='duet',depart=scene==='exit',clap=scene==='clap'
+  const duet=scene==='duet',depart=scene==='exit'
   const poses=actors.update(0,{hour:18})
   const people=actors.speakers.filter(p=>(p.zone==='stage')===stage)
   const samples=new Map(people.map(p=>[p.id,new Map()]))
@@ -74,10 +74,10 @@ export function checkClearance({mesh,actors},scene='room'){
       Math.abs(v-poses[head+4*i+3])<=o.extent[i]+3*castleScale))
     return {person,vertices,head,nearby}
   })
-  const frames=stage?Math.ceil(60*(cue.duration+(depart?0:11.9))):clap?216:audience?48:16
+  const frames=stage?Math.ceil(60*(cue.duration+(depart?0:11.9))):audience?48:16
   for(let frame=0;frame<=frames;frame++){
-    const t=stage||clap?frame/60:audience?frame*.11:frame*.61
-    const recital=stage?t-cue.duration:clap?(frame<108?piece.escape.start-.2:piece.escape.bars.at(-1)-4)+t:audience?t-3.65:undefined
+    const t=stage?frame/60:audience?frame*.11:frame*.61
+    const recital=stage?t-cue.duration:audience?t-3.65:undefined
     const data=actors.update(t,{hour:18,recital,encore:t-cue.duration-10.9})
     const obstacles=levers.map(({joint,corners})=>solid(corners.map(p=>transform(data,joint,p)),tolerance))
     for(const {person,vertices,head,nearby} of cast){

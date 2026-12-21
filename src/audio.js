@@ -1,5 +1,4 @@
 import {samples} from './samples.js'
-import {clapDelay} from './escape.js'
 
 const url=name=>new URL('../assets/audio/'+name+'.mp3',import.meta.url).href+new URL(import.meta.url).search
 const seasons=['spring','summer','autumn','winter']
@@ -51,7 +50,7 @@ export function mixer(ctx,report){
       return buffer
     }).catch(()=>{
       delete loading[name]
-      report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色',claps:'拍手声'})[name]+'加载失败')
+      report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色'})[name]+'加载失败')
     })
   }
   let on=false,performing=false,sleep,track,retiring,cleanup
@@ -227,31 +226,12 @@ export function mixer(ctx,report){
   // The Kawai samples are spaced non-uniformly. Transpose the nearest one.
   // Limit simultaneous voices even when a file contains enormous chords.
   let pedals=gain(bus.piano,1)
-  let audience=gain(bus.effects,1)
-  const voices=new Set(),clapSources=new Set()
+  const voices=new Set()
   function silence(){
     fade(pedals,0,.015)
-    fade(audience,0,.008)
-    for(const group of [voices,clapSources]){
-      for(const node of group)node.stop(ctx.currentTime+.085)
-      group.clear()
-    }
+    for(const node of voices)node.stop(ctx.currentTime+.085)
+    voices.clear()
     pedals=gain(bus.piano,1)
-    audience=gain(bus.effects,1)
-  }
-  function clap({beat,level},when,speed){
-    if(!on || !banks.claps)return
-    for(const [section,pan] of [-.22,.28,.59,-.64].entries()){
-      const [offset,length]=samples.claps[(beat*3+section*5+Math.floor(beat/8))%samples.claps.length]
-      const src=ctx.createBufferSource()
-      src.buffer=banks.claps
-      const variation=Math.sin(beat*1.43+section*2.5)
-      src.playbackRate.value=1+.038*variation
-      voice(src,audience,level*(section<2?.215:.15)*(1+.16*variation),pan)
-      src.start(when+clapDelay(beat,section)/speed,offset,length)
-      clapSources.add(src)
-      src.onended=()=>clapSources.delete(src)
-    }
   }
   function note(n,when,elapsed,speed=1){
     // Defer distant notes if the longer background queue fills the voice pool.
@@ -277,7 +257,7 @@ export function mixer(ctx,report){
     src.onended=()=>voices.delete(src)
     return true
   }
-  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,clap,silence,performanceActive,
+  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}

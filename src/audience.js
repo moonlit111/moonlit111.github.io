@@ -1,6 +1,5 @@
 import {stageCenter} from './grand.js'
-import {piece,scoreTime} from './keyboard.js'
-import {closestClap,clapDelay} from './escape.js'
+import {piece} from './keyboard.js'
 import {mix,resident,smooth} from './residents.js'
 
 const {sin,cos,atan2,hypot}=Math
@@ -29,35 +28,6 @@ function faceStage(x,z,yaw=0){
   return atan2(sin(angle),cos(angle))
 }
 
-// Hands meet at chest height on the beat. Lift away from the table or
-// rail before turning the palms in. Keep a little individual timing.
-function clap(sky,seed,pose,hands){
-  if(!piece.escape)return
-  const time=scoreTime(sky.recital)
-  if(time<piece.escape.start || time>piece.escape.bars.at(-1))return
-  const cue=closestClap(piece.escape,time)
-  if(!cue)return
-  const variation=sin(seed*13.47)
-  const section=Math.floor(Math.abs(seed)*7)%4
-  const distance=Math.abs(time-cue.start-clapDelay(cue.beat,section))
-  const lift=smooth((.78-distance)/.46)
-  if(!lift)return
-  const open=smooth((distance-.028)/.16)
-  const angle=pose.twist||0,c=cos(angle),s=sin(angle)
-  pose.lean=mix(pose.lean,.054+.027*(1-open),lift)
-  pose.nod-=(1-open)*.063*lift
-  pose.clap=lift
-  hands.forEach((hand,i)=>{
-    const side=i?1:-1
-    const x=side*(.096+open*(.306+.035*variation))
-    const y=1.704+.043*variation+side*.029+.072*open
-    const z=-.684+.083*open
-    hand[0]=mix(hand[0],x*c-z*s,lift)
-    hand[1]=mix(hand[1],y,lift)+.48*lift*(1-lift)
-    hand[2]=mix(hand[2],x*s+z*c,lift)
-  })
-}
-
 export function listen(sky,x,z,yaw,pose,hands){
   const attention=smooth((gathering(sky)-.2-Math.abs(sin(x+z))*1.13)/1.21)
   if(!attention)return
@@ -76,7 +46,6 @@ export function listen(sky,x,z,yaw,pose,hands){
     hand[1]=mix(hand[1],1.372,weight)
     hand[2]=mix(hand[2],x*sin(twist)+z*cos(twist),weight)
   })
-  clap(sky,x+z,pose,hands)
 }
 
 const arrival=(sky,index)=>gathering(sky)-(index*7%22)*.097
@@ -114,10 +83,8 @@ export function balcony(g,rig,cast){
       rig.put(node,rig.root,x,y+(1-appear)*1.22,z+.24*(1-lean),0,0,0,size*appear)
       const hands=[-1,1].map(s=>[s*(.343+.037*sin(i)),mix(1.07,(9.831-y)/size+.132,lean)+.331*sin(Math.PI*lean),
         mix(-.24,(10.632-z)/size-.049,lean)])
-      const posture={lean:lean*(.433+.045*sin(i)+.016*breath),look:target*lean,
-        nod:pitch*lean+.03*breath,tilt:.041*sin(t*.71+i),sway:.018*breath}
-      clap(sky,i,posture,hands)
-      pose(t,hands,posture)
+      pose(t,hands,{lean:lean*(.433+.045*sin(i)+.016*breath),look:target*lean,
+        nod:pitch*lean+.03*breath,tilt:.041*sin(t*.71+i),sway:.018*breath})
     })
   })
 }

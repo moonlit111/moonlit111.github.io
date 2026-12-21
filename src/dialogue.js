@@ -1,6 +1,6 @@
 import {actorBase,pickBase} from './actors.js'
 import {bag} from './activity.js'
-import {piece,scoreTime,stumble} from './keyboard.js'
+import {piece,stumble} from './keyboard.js'
 import {partnerDuration} from './grand.js'
 import {sharesRecital} from './castleMap.js'
 import {speakerBase} from './residents.js'
@@ -10,7 +10,6 @@ import {match} from './gomoku.js'
 import {mosaic} from './beads.js'
 import {orders} from './workshops.js'
 import {pinGames,volleys} from './pinball.js'
-import {closestClap} from './escape.js'
 
 // A balcony visitor keeps the identity and stories of their home model.
 export function identity(actors,person,room){
@@ -97,8 +96,6 @@ export function dialogue(el){
     if(stage && !Number.isFinite(recital))return pick('curtain')
     if(zone==='piano' && Number.isFinite(practice) && stumble(practice))return pick('recover')
     if(Number.isFinite(recital)){
-      const t=scoreTime(recital),a=piece.escape
-      if(a && Math.abs(t-closestClap(a,t)?.start)<.3)return pick(stage?'rhythm':'clap')
       const topic=stage?onStage(person,recital):person.origin?'balcony':'listening'
       if(stage && !['stage','duet','helper'].includes(topic))return pick(topic)
       if(!stage){

@@ -1,6 +1,5 @@
 // Offsets and lengths in seconds in each local MP3. See assets/audio/CREDITS.md.
 export const samples={
-  claps:Array.from({length:8},(_,i)=>[.027+i*.5,.45]),
   actions:{
     ah:[0.07,0.351187],
     eh:[0.531188,0.348313],
