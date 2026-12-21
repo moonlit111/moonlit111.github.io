@@ -1,14 +1,13 @@
 import {actorBase} from './actors.js'
 
-// The depth texture is sampled at the centre of the actual rendered pixel,
-// even when the viewport is temporarily reduced during an orbit.
+// All full-resolution passes use the same pixel centre, including during an orbit.
 export const surfaceLight=`
 uniform vec2 shear;
 uniform float span,reflectionScale;
 uniform bool hasMirror;
-vec3 worldPosition(vec2 uv){
-  ivec2 pixel=ivec2(uv*frameScale*size);
-  vec2 q=(vec2(pixel)+.5)/(frameScale*size);
+vec3 worldPosition(){
+  ivec2 pixel=ivec2(gl_FragCoord.xy);
+  vec2 q=gl_FragCoord.xy/size;
   return corner+across*q.x+above*q.y+along*texelFetch(sceneDepth,pixel,0).r;
 }
 float movingShadow(vec3 p){
@@ -148,17 +147,15 @@ void main(){
 const soften=`#version 300 es
 precision highp float;
 uniform sampler2D source;
-uniform vec2 stepUV,limit;
+uniform vec2 stepUV;
 in vec2 uv;
 out vec4 color;
 void main(){
-  vec2 p=uv*limit;
-  vec2 end=limit-.5/vec2(textureSize(source,0));
   vec2 nearTap=stepUV*1.385;
   vec2 farTap=stepUV*3.231;
-  color=.227*texture(source,p)
-    +.3162*(texture(source,min(p+nearTap,end))+texture(source,p-nearTap))
-    +.0703*(texture(source,min(p+farTap,end))+texture(source,p-farTap));
+  color=.227*texture(source,uv)
+    +.3162*(texture(source,uv+nearTap)+texture(source,uv-nearTap))
+    +.0703*(texture(source,uv+farTap)+texture(source,uv-farTap));
 }`
 export function bloom(gl,program,quad,at){
   const gather=program(quad,extract),blur=program(quad,soften)
@@ -172,17 +169,17 @@ export function bloom(gl,program,quad,at){
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0)
     return {frame,slot}
   })
-  let width,height
-  function resize(w,h){
+  let width,height,w,h
+  function resize(x,y){
+    w=x;h=y
     width=Math.ceil(w/3);height=Math.ceil(h/3)
     for(const {slot} of targets){
       gl.activeTexture(gl.TEXTURE0+slot)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
     }
   }
-  function draw(w,h){
-    const u=Math.ceil(w/3),v=Math.ceil(h/3)
-    gl.viewport(0,0,u,v)
+  function draw(){
+    gl.viewport(0,0,width,height)
     gl.useProgram(gather)
     gl.uniform2i(at(gather,'extent'),w,h)
     gl.uniform1i(at(gather,'materials'),3)
@@ -190,7 +187,6 @@ export function bloom(gl,program,quad,at){
     gl.bindFramebuffer(gl.FRAMEBUFFER,targets[0].frame)
     gl.drawArrays(gl.TRIANGLES,0,3)
     gl.useProgram(blur)
-    gl.uniform2f(at(blur,'limit'),u/width,v/height)
     const spread=Math.max(.67,Math.min(1.55,h/760))
     for(const i of [0,1]){
       gl.bindFramebuffer(gl.FRAMEBUFFER,targets[1-i].frame)
@@ -226,7 +222,6 @@ void main(){
 const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D sceneDepth;
-uniform vec2 frameScale;
 uniform float unit;
 in vec2 offset;
 flat in vec3 glow;
@@ -235,17 +230,17 @@ out vec4 color;
 void main(){
   float radial=dot(offset,offset);
   if(radial>=1.)discard;
-  ivec2 p=ivec2(gl_FragCoord.xy*frameScale);
+  ivec2 p=ivec2(gl_FragCoord.xy);
   float z=texelFetch(sceneDepth,p,0).r;
   float d=(z-sphere.x)*270./sphere.y;
   float falloff=max(0.,1.-radial-d*d);
   if(falloff<=0.)discard;
   // In this orthographic frame the local depth slope gives a surface
   // normal. A shade or roof facing away receives only indirect light.
-  ivec2 end=ivec2(round(vec2(textureSize(sceneDepth,0))*frameScale))-1;
+  ivec2 end=textureSize(sceneDepth,0)-1;
   vec2 slope=vec2(texelFetch(sceneDepth,min(p+ivec2(1,0),end),0).r,
                   texelFetch(sceneDepth,min(p+ivec2(0,1),end),0).r)-z;
-  slope*=270.*unit*frameScale;
+  slope*=270.*unit;
   vec3 normal=normalize(vec3(slope,-1.));
   float facing=dot(normal,vec3(-offset,-d))*inversesqrt(.008+radial+d*d);
   float weight=1.-smoothstep(4.,12.,max(abs(slope.x),abs(slope.y)));
@@ -258,7 +253,7 @@ export function localLights(gl,program,at){
   const pass=program(vertex,fragment)
   const bulbs=new Float32Array(maxLights*4),colors=new Float32Array(maxLights*3)
   const {sin}=Math
-  return (view,t,sky,fixtures,actors,inside,scaleX,scaleY)=>{
+  return (view,t,sky,fixtures,actors,inside)=>{
     const {w,h,unit,target,depth}=view
     let count=0
     function add(x,y,z,r,color,power){
@@ -300,7 +295,6 @@ export function localLights(gl,program,at){
     if(!count)return
     gl.useProgram(pass)
     gl.uniform1i(at(pass,'sceneDepth'),7)
-    gl.uniform2f(at(pass,'frameScale'),scaleX,scaleY)
     gl.uniform2f(at(pass,'screenSize'),w,h)
     gl.uniform1f(at(pass,'unit'),unit)
     gl.uniform4fv(at(pass,'bulbs[0]'),bulbs,0,count*4)

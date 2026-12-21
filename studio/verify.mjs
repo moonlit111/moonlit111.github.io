@@ -13,7 +13,7 @@ import {shopLots,waterside,turrets,stalls} from '../src/lots.js'
 import {maxLights} from '../src/illumination.js'
 import {camera,reflectionScale,zoomFocus} from '../src/render.js'
 import {pinGames} from '../src/pinball.js'
-import {layers} from '../src/sceneCache.js'
+import {layers,mirrorRegions,sceneryIndices} from '../src/sceneCache.js'
 
 function checkLayers(mesh,actors){
   const {indices,fixed,firstJoint}=layers(mesh)
@@ -27,6 +27,42 @@ function checkLayers(mesh,actors){
     assert.equal(i>=firstJoint,m>=actorBase)
     if(m>=actorBase)assert((m-actorBase)*16<actors.data.length)
   }
+  if(actors.people){
+    const scenery=indices.subarray(0,fixed)
+    const {indices:extra,ends,count,solid}=sceneryIndices(mesh,scenery)
+    assert.equal(ends.at(-1),count)
+    assert.equal(count+solid,extra.length)
+    assert(solid>0 && solid<fixed)
+    const vertices=new Set(scenery)
+    for(let i=0;i<extra.length;i+=3){
+      const v=extra[i]
+      assert(vertices.has(v) && extra[i+1]===v+1 && extra[i+2]===v+2)
+      if(i<count)assert.notEqual(mesh[v*7+6]%100,36,'Ice cannot reflect itself')
+    }
+  }
+}
+
+// Check the footprint of both canals and the fountain at oblique angles,
+// including wave offsets, filtering and rounding into an odd-sized viewport.
+function checkMirror(mesh,winter){
+  const regions=mirrorRegions(mesh)
+  for(const angle of [-2.1,-.236,.61,1.56,3.12])for(const tilt of [.055,.54,1.48]){
+    const view=camera(1081,607,angle,tilt,10,540,303,[0,1,16])
+    for(const wet of [false,true]){
+      const rects=regions(view,wet)
+      const samples=[[0,.797,13],[-19,winter?.16:.12,7],[19,winter?.16:.12,36]]
+      if(wet)samples.push([0,.04,25],[29,.06,21])
+      for(const [u,v,z] of samples){
+        const [x,y]=view.project(u,-v,z)
+        for(const delta of [-1.6,1.6]){
+          const a=x*541/1081+delta,b=(607-y)*304/607+delta
+          if(a<0 || a>=541 || b<0 || b>=304)continue
+          assert(rects.some(([l,t,w,h])=>a>=l && a<l+w && b>=t && b<t+h),'Clipped reflection')
+        }
+      }
+    }
+  }
+  assert.deepEqual(regions(camera(810,540,0,.38,160,405,270,[0,30,44]),true),[])
 }
 
 // Separating axes for the roofs and the lower, deeper shop awnings.
@@ -120,6 +156,7 @@ for(let i=0;i<4;i++){
     }
   }
   checkLayers(mesh,actors)
+  checkMirror(mesh,i===3)
   const materials=new Set()
   const glass=new Set(),trim=new Set()
   for(let j=6;j<mesh.length;j+=7){

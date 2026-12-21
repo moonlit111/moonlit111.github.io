@@ -70,12 +70,13 @@ export function signs(container,projects,highlight){
       const w=container.clientWidth,h=container.clientHeight
       if(!w||!h)return
       const used=[]
+      const sizes=links.map(a=>[a.offsetWidth/2+4,a.offsetHeight+10])
       for(let i=0;i<links.length;i++){
         const a=links[i]
         const [u,v]=view.project(...homes[i].anchor)
         const x=u*w/view.w
         let y=v*h/view.h-3
-        const half=a.offsetWidth/2+4, height=a.offsetHeight+10
+        const [half,height]=sizes[i]
         const anchorX=Math.max(half,Math.min(w-half,x))
         const lower=h>520?84:60
         const topLimit=(x<w*.25||x>w*.73)?lower:8

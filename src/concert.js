@@ -33,31 +33,41 @@ export function concert(enable,redraw,resume){
     running=false
     clearInterval(timer)
     audio?.silence()
+    audio?.performanceActive(false)
   }
   // Queue notes against AudioContext time so long render frames do not
   // stretch the tempo. Start held notes at their current sample offsets.
   function schedule(){
     const t=head()
+    // Animation frames may stop and timers may be coalesced in a hidden tab.
+    if(!piece.loop && t>=piece.duration){update();return}
+    const horizon=t+(document.hidden?1.6:.32)
     for(let i=0;i<512;i++){
       if(next===piece.notes.length){
         if(!piece.loop)return
         cycle+=piece.duration;next=0
       }
       const note=piece.notes[next],start=cycle+note.start
-      if(start>t+.32)return
-      audio.note(note,anchor+Math.max(start,t),Math.max(0,t-start))
+      if(start>horizon)return
+      const queued=audio.note(note,anchor+Math.max(start,t),Math.max(0,t-start))
+      if(queued===false && start>t+.32)return
       next++
     }
+  }
+  function queue(){
+    clearInterval(timer)
+    timer=setInterval(schedule,document.hidden?320:80)
+    schedule()
   }
   function start(mix){
     audio=mix
     anchor=clock()-position
     running=true
     if(!audio)return
+    audio.performanceActive(true)
     next=after(piece.notes,Math.max(-1,position-5))
     cycle=0
-    schedule()
-    timer=setInterval(schedule,80)
+    queue()
   }
   function frame(here,frozen,mix){
     if(!here){stop();return}
@@ -66,7 +76,11 @@ export function concert(enable,redraw,resume){
     canHear=!!current && !frozen
     if(current && !current.loaded('piano') && !waiting && !failed){
       waiting=true
-      current.load('piano').then(ok=>{waiting=false;failed=!ok;redraw()})
+      current.load('piano').then(ok=>{
+        waiting=false;failed=!ok
+        if(document.hidden && inRoom() && canHear && current.enabled)frame(true,false,current)
+        redraw()
+      })
     }
     if(frozen || held || audio!==current || waiting)stop()
     if(!running && !held && !frozen && !waiting)start(current)
@@ -83,6 +97,10 @@ export function concert(enable,redraw,resume){
     update();redraw()
   }
   const inRoom=()=>location.hash==='#projects/piano'
+  document.addEventListener('visibilitychange',()=>{
+    if(running && audio)queue()
+  })
+  window.addEventListener('hashchange',()=>{if(!inRoom())stop()})
   async function importFile(f){
     if(!f || !inRoom())return
     const id=++revision

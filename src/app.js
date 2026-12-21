@@ -141,9 +141,10 @@ let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
 let street=false,flight=null,homes,hover=0,streetLight=0
-let returnView=defaults(),lastHit=0
+let returnView=defaults(),lastHit=0,hoverRequest=0
 const houseSigns=signs($('houses'),projects,highlight)
 function highlight(id){
+  hoverRequest++
   if(id===hover)return
   hover=id
   if(id && id<pickBase)sound.point(id,id<5?-.22:.22)
@@ -151,9 +152,18 @@ function highlight(id){
   world.classList.toggle('point',id>0)
   dirty=true
 }
-function pick(e){
+function pick(e,mode){
   if(room || flight || !ready || !view || showStart!==null)return 0
-  const id=(gpu||cpu).hit(Math.floor(e.clientX*w/world.clientWidth),Math.floor(e.clientY*h/world.clientHeight))
+  const x=Math.floor(e.clientX*w/world.clientWidth),y=Math.floor(e.clientY*h/world.clientHeight)
+  if(gpu && mode==='press')return gpu.capture(x,y)
+  if(gpu && mode==='hover'){
+    const request=++hoverRequest
+    gpu.capture(x,y,id=>{
+      if(request===hoverRequest && !pointers.size && street && !room && !flight && showStart===null)highlight(id)
+    })
+    return
+  }
+  const id=(gpu||cpu).hit(x,y)
   return (street||id>=pickBase)?id:0
 }
 function roomView(){
@@ -378,12 +388,14 @@ function fingers(){
 }
 function releasePointer(e){
   if(pointers.delete(e.pointerId))pinch=null
+  if(!pointers.size)pressed=0
 }
 world.oncontextmenu=e=>e.preventDefault()
 world.onpointerdown=e=>{
   if(flight || pointers.size>=2)return
   dissolve?.remove();dissolve=null
-  if(!pointers.size && e.button===0)pressed=pick(e)
+  hoverRequest++
+  if(!pointers.size && e.button===0)pressed=pick(e,'press')
   world.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
   if(pointers.size===2)pinch={...fingers(),zoom:state.zoom,focus:state.focus}
@@ -394,7 +406,8 @@ world.onpointermove=e=>{
   if(!pointers.has(id)){
     if(street && e.pointerType==='mouse' && performance.now()-lastHit>48){
       lastHit=performance.now()
-      highlight(pick(e))
+      const hit=pick(e,'hover')
+      if(hit!==undefined)highlight(hit)
     }
     return
   }
@@ -417,7 +430,8 @@ world.onpointerleave=()=>highlight(0)
 world.onpointerup=e=>{
   if(travel<5 && e.button===0 && pointers.has(e.pointerId)){
     // Moving students may leave the pixel between press and release.
-    const id=pressed>=pickBase?pressed:pick(e)
+    const start=typeof pressed==='function'?pressed():pressed
+    const id=start>=pickBase?start:pick(e)
     if(id>=pickBase){
       if(!paused){
         const scene=gpu||cpu
@@ -472,9 +486,10 @@ function placeLabels(){
   if($('sites').hidden)return
   const width=world.clientWidth,height=world.clientHeight
   const occupied=[]
+  const sizes=markers.map(el=>[el.offsetWidth/2+8,el.offsetHeight+12])
   for(const i of [1,0,2]){
     const el=markers[i],[u,v]=view.project(...sites[i])
-    const r=el.offsetWidth/2+8,b=el.offsetHeight+12
+    const [r,b]=sizes[i]
     const x=clamp(u*width/w,r,width-r)
     let y=clamp(v*height/h-14,b+height*.145,height-123)
     const minY=Math.max(60,b+height*.12),maxY=height-(height<560?66:109)
@@ -490,6 +505,8 @@ function placeLabels(){
 }
 function tick(now){
   requestAnimationFrame(tick)
+  // Audio has its own clock and scheduler. A hidden tab needs no scene work.
+  if(document.hidden)return
   const dt=Math.min(.09,(now-last)/1000)
   if(flight){
     const t=paused?1:clamp((now-flight.start)/flight.duration,0,1)
@@ -511,7 +528,7 @@ function tick(now){
     dirty=true
   }
   if(showStart!==null && now-showStart>9100)stopFlight()
-  if(!ready||(!dirty && !gpu?.settling && ((paused && showStart===null) || $('panel').open)))return
+  if(!ready||(!dirty && ((paused && showStart===null) || $('panel').open)))return
   last=now
   if(!paused)time+=dt
   const light=clock.tick(now,paused)

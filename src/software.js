@@ -5,7 +5,7 @@ import {city} from './model.js'
 // Reuse the mesh for navigation and refresh slow daylight changes at low cost.
 export function software(canvas){
   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
-  let mesh,background,season,ids,lid,inside,actors
+  let mesh,background,season,ids,zBuffer,lid,inside,actors
   function load(index,image,room=null){
     const cityData=city(index,room)
     mesh=cityData.mesh
@@ -16,7 +16,11 @@ export function software(canvas){
     season=index
     return cityData.homes
   }
-  function resize(w,h){canvas.width=w;canvas.height=h}
+  function resize(w,h){
+    canvas.width=w;canvas.height=h
+    ids=new Uint8Array(w*h)
+    zBuffer=new Float32Array(w*h)
+  }
   function draw(view,light,weather,show,time){
     const poses=actors?.update(time,light,weather,view)
     const {w,h,right,up,depth,unit,cx,cy,target}=view
@@ -30,8 +34,8 @@ export function software(canvas){
     ctx.fillRect(0,0,w,h)
     const im=ctx.getImageData(0,0,w,h)
     const pixels=new Uint32Array(im.data.buffer)
-    ids=new Uint8Array(w*h)
-    const zBuffer=new Float32Array(w*h).fill(Infinity)
+    ids.fill(0)
+    zBuffer.fill(Infinity)
     const u=new Float32Array(3),v=new Float32Array(3),d=new Float32Array(3)
     if(lid)mesh.set(show?.roof||lid.rest,lid.start)
     const dim=inside?1:1-light.night*.45-weather[0]*.12

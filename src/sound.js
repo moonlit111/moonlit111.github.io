@@ -21,7 +21,11 @@ export function soundscape(report,redraw,resume){
   let mix,season=2,location,previous,lastVoice=-1,lastMagic=-1,birds=0
   let feet=[],meeting=false,muted=false,night=false,lastHour,climate='',flakes=0
   const soundtrack=()=>season+(night?4:0)
-  const piano=concert(enable,redraw,resume)
+  const piano=concert(enable,redraw,()=>{
+    resume()
+    // Start on the play/import gesture even if the next frame is deferred.
+    piano.frame(true,false,mix)
+  })
   function info(){
     const name=night?["Dryad’s Dream","Moongate","Moonlit Mirage","First Snow"][season]:
       'Quiet Village '+[1,2,4,3][season]

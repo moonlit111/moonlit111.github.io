@@ -1,6 +1,6 @@
 import {windowDirection} from './clock.js'
 import {surfaceLight,localLights,bloom} from './illumination.js'
-import {layers,reflector,sceneCache} from './sceneCache.js'
+import {layers,sceneryBuffers,mirrorRegions,sceneCache} from './sceneCache.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
 import {city} from './model.js'
@@ -14,18 +14,26 @@ vec3 transformJoint(int j,vec3 point){
               dot(texelFetch(poses,ivec2(1,j),0),q),
               dot(texelFetch(poses,ivec2(2,j),0),q));
 }`
-const vert = `#version 300 es
+const projection=`
 layout(location=0) in vec3 point;
-layout(location=1) in vec3 paint;
-layout(location=2) in float surface;
 uniform vec3 rightAxis,upAxis,depthAxis,origin;
 uniform vec4 lens;
+invariant gl_Position;
+vec4 project(vec3 p){
+  vec3 v=p-origin;
+  return vec4(vec2(dot(rightAxis,v),dot(upAxis,v))*lens.xy+lens.zw,dot(depthAxis,v)/135.,1.);
+}`
+const vert = `#version 300 es
+${projection}
+layout(location=1) in vec3 paint;
+layout(location=2) in float surface;
 uniform float time,hour;
 ${joints}
 out vec3 p,col;
 flat out int kind,houseId;
 void main(){
   p=point; col=paint; kind=int(surface)%100; houseId=int(surface)/100;
+#ifndef SCENERY
   if(kind>=10 && kind<17){
     float j=surface-10.;
     p.z+=.11*j*sin(time*4.-j*.9);p.y+=.045*j*cos(time*3.-j*.7);
@@ -57,8 +65,8 @@ void main(){
     houseId=int(meta.x);
     kind=meta.y==2.?2:48;
   }
-  vec3 v=p-origin;
-  gl_Position=vec4(vec2(dot(rightAxis,v),dot(upAxis,v))*lens.xy+lens.zw,dot(depthAxis,v)/135.,1.);
+#endif
+  gl_Position=project(p);
 }`
 // Track the sun with the same shear used when sampling the depth map.
 const shadowVertex=`#version 300 es
@@ -88,10 +96,14 @@ uniform vec4 light,weather;
 uniform vec2 shear;
 uniform vec3 depthAxis;
 uniform bool mirror;
+#ifdef SCENERY
+const bool inside=false;
+#else
+uniform bool inside;
+#endif
 uniform float cut;
 uniform sampler2D grain,contact;
 uniform int selected;
-uniform bool inside;
 uniform int season;
 uniform float time;
 layout(location=0) out vec4 outColor;
@@ -113,6 +125,7 @@ void main(){
   vec4 texel=texture(grain,uv*.17);
   float reflection=0.;
   float spec=0.;
+#ifndef SCENERY
   if(kind==4){
     vec2 grid=vec2(p.x*.57,z*.81);
     grid.x+=mod(floor(grid.y),2.)*.5;
@@ -160,7 +173,9 @@ void main(){
     vec2 d=abs(mod(grid,11.)-star);
     if(seed>.52 && d.x+d.y<(seed>.9?1.5:.5))
       c+=vec3(224,184,109)*(.61+.39*sin(1.6*time+seed*53.));
-  }else if(kind==36 || kind==37 || kind==38){
+  }else
+#endif
+  if(kind==36 || kind==37 || kind==38){
     // Frost patterns are fixed to the crystal faces, even during rainfall.
     float vein=abs(fract(uv.x*1.76+uv.y*.34+texel.b*.8)-.5);
     float facets=floor(5.*texel.b)/5.;
@@ -168,6 +183,7 @@ void main(){
     if(kind!=38)c+=vec3(51,54,60)*(.26+smoothstep(.467,.5,vein));
     if(kind==36 && normal.y>.9 && p.y<.83)reflection=.31;
     spec=kind==38?.1:1.24;
+#ifndef SCENERY
   }else if(kind==7 || kind==8){
     if(kind==7 && normal.y>.9 && p.y<.83){
       // Low-contrast moving light on the bed. The surface normals and
@@ -201,6 +217,7 @@ void main(){
   }else if(kind==29){
     if(lamps<.3)discard;
     c*=lamps;
+#endif
   }else if(kind<28){
     if((kind==1 || kind==3 || kind==6) && length(fwidth(p))<.32){
       float a=kind==1?1.1:kind==3?.83:1.;
@@ -324,7 +341,7 @@ uniform highp sampler2D sceneDepth,actorShadow;
 uniform vec3 corner,across,above,along;
 uniform vec4 light,weather;
 uniform float hour,time;
-uniform vec2 size,frameScale;
+uniform vec2 size;
 uniform vec2 shift;
 uniform bool roomBackground;
 uniform int season;
@@ -332,11 +349,9 @@ in vec2 uv;
 out vec4 pixel;
 ${surfaceLight}
 void main(){
-  vec2 at=uv*frameScale;
-  vec4 b=texture(building,at);
+  vec4 b=texture(building,uv);
   vec2 q=vec2((uv.x-.5)*size.x/size.y,.5-uv.y);
   vec2 st=vec2(.5+q.x*.44,.5+q.y)+shift;
-  vec4 info=texture(materials,at);
   vec3 air=vec3(0);
   vec3 mist=vec3(.68,.76,.88)*light.x+vec3(.61,.49,.69)*light.z+vec3(.18,.22,.46)*light.y;
   if(b.a<.1 || (!roomBackground && uv.y<.18)){
@@ -389,7 +404,8 @@ void main(){
   }
   vec3 c=b.rgb,shaft=vec3(0);
   if(b.a>.1){
-    vec3 p=worldPosition(uv);
+    vec4 info=texture(materials,uv);
+    vec3 p=worldPosition();
     if(roomBackground)shaft=lightShaft(p);
     if(info.a>.0){
       float occlusion=movingShadow(p);
@@ -404,16 +420,16 @@ void main(){
     }
     if(hasMirror && info.g>.02)c=reflectedLight(c,p,uv,info.rgb);
   }
-  float occlusion=0.;
-  float border=0.;
-  int stride=frameScale.x<1.?2:1;
-  for(int j=0;j<8;j+=stride){
-    float a=float(j)*.7854;
-    vec2 v=vec2(cos(a),sin(a))/size;
-    vec4 n=texture(building,at+v);
-    occlusion+=step(.011,b.a-n.a)*step(.1,n.a)*.055*float(stride);
-    if(n.a>.1 && (b.a<.1 || b.a-n.a>.019))border=.85;
-  }
+  // With nearest sampling these are the exact eight neighbours of the pixel.
+  vec4 sides=vec4(textureOffset(building,uv,ivec2(1,0)).a,textureOffset(building,uv,ivec2(0,1)).a,
+                  textureOffset(building,uv,ivec2(-1,0)).a,textureOffset(building,uv,ivec2(0,-1)).a);
+  vec4 corners=vec4(textureOffset(building,uv,ivec2(1,1)).a,textureOffset(building,uv,ivec2(-1,1)).a,
+                    textureOffset(building,uv,ivec2(-1,-1)).a,textureOffset(building,uv,ivec2(1,-1)).a);
+  vec4 validS=step(.1,sides),validC=step(.1,corners);
+  float occlusion=dot(step(.011,b.a-sides)*validS+step(.011,b.a-corners)*validC,vec4(.055));
+  vec4 nearest=min(mix(vec4(2.),sides,validS),mix(vec4(2.),corners,validC));
+  float front=min(min(nearest.x,nearest.y),min(nearest.z,nearest.w));
+  float border=(b.a<.1?front<=1.:b.a-front>.019)?.85:0.;
   if(b.a<.1)c=air;
   else c=mix(c,vec3(.44,.29,.69),smoothstep(.54,.79,b.a)*.4);
   c=mix(c,vec3(.095,.059,.19),max(occlusion,border)*(1.-smoothstep(.8,1.,c.r)));
@@ -422,9 +438,7 @@ void main(){
     c=floor(c*19.+.5)/19.;
   }
   c+=shaft*(1.-c*.87);
-  vec2 texels=vec2(textureSize(emission,0));
-  vec2 end=ceil(round(size*frameScale)/3.)-.5;
-  vec3 halo=texture(emission,min(at*size/3.,end)/texels).rgb;
+  vec3 halo=texture(emission,uv*size/(3.*vec2(textureSize(emission,0)))).rgb;
   c+=halo*(1.-clamp(c,0.,1.))*(roomBackground?.44:.26+.39*light.w);
   if(!roomBackground && b.a>.1)c=mix(c,mist,weather.z*smoothstep(.31,.71,b.a)*.87);
   if(!roomBackground)c=mix(c,air,smoothstep(.82,1.,1.-uv.y)*.86);
@@ -453,7 +467,7 @@ export function zoomFocus(view,focus,x,y,before,after){
 }
 
 export function renderer(canvas){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
+  const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false,preserveDrawingBuffer:true})
   if(!gl)return null
   function program(v,f){
     const p=gl.createProgram()
@@ -469,6 +483,12 @@ export function renderer(canvas){
     return p
   }
   const main=program(vert,frag), screen=program(quad,post)
+  const scenery=src=>src.replace('#version 300 es','#version 300 es\n#define SCENERY')
+  const opaque=program(scenery(vert),scenery(frag))
+  const solid=program(`#version 300 es
+    ${projection}
+    void main(){gl_Position=project(point);}`,`#version 300 es
+    void main(){}`)
   const shade=program(shadowVertex,`#version 300 es
     precision highp float;
     in vec3 caster;
@@ -488,13 +508,21 @@ export function renderer(canvas){
   const glow=localLights(gl,program,at)
   const halos=bloom(gl,program,quad,at)
   const smoke=plumes(gl,program)
+  for(const pass of [main,opaque]){
+    gl.useProgram(pass)
+    gl.uniform1i(at(pass,'grain'),5)
+    gl.uniform1i(at(pass,'shadows'),2)
+  }
+  gl.useProgram(main)
+  gl.uniform1i(at(main,'poses'),6)
+  gl.uniform1i(at(main,'contact'),9)
   const reflection=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer()
   const light=gl.createFramebuffer()
   const frame=gl.createFramebuffer(),movingLight=gl.createFramebuffer()
   const cache=sceneCache(gl),mirrorCache=sceneCache(gl,false)
   const contactSize=768
   const elements=gl.createBuffer()
-  let mirrorMesh
+  let outdoor,regions,background
   function texture(slot){
     gl.activeTexture(gl.TEXTURE0+slot)
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
@@ -534,8 +562,7 @@ export function renderer(canvas){
   texture(9)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,null)
   for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR)
-  let shadowSize,actors,fixtures,fixed,firstJoint,priorView,lastFrame
-  let scaleX=1,scaleY=1
+  let shadowSize,actors,fixtures,fixed,firstJoint
   function resize(w,h,ultra=false){
     const resolution=Math.min(limit,ultra?4096:2048)
     if(resolution!==shadowSize){
@@ -548,7 +575,7 @@ export function renderer(canvas){
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,materialTile(n))
       gl.generateMipmap(gl.TEXTURE_2D)
     }
-    priorView=null
+    if(canvas.width===w && canvas.height===h && mw)return
     cache.resize(w,h)
     halos.resize(w,h)
     canvas.width=w;canvas.height=h
@@ -576,6 +603,8 @@ export function renderer(canvas){
   }
   function load(index,image,room=null){
     inside=!!room
+    gl.useProgram(main)
+    gl.uniform1i(at(main,'inside'),inside)
     season=index
     const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights,contacts}=city(season,room)
     actors=cast
@@ -590,28 +619,30 @@ export function renderer(canvas){
     }
     lid=hatch;raised=false
     smoke.load(points)
-    shadowKey=null;mirrorCache.reset()
-    cache.reset()
-    priorView=null
+    shadowKey=null
     const ranges=layers(mesh)
     fixed=ranges.fixed
     firstJoint=ranges.firstJoint
-    if(mirrorMesh)gl.deleteBuffer(mirrorMesh.elementBuffer)
-    mirrorMesh=inside?null:reflector(gl,mesh,ranges.indices.subarray(0,fixed))
+    if(outdoor)gl.deleteBuffer(outdoor.elementBuffer)
+    outdoor=inside?null:sceneryBuffers(gl,mesh,ranges.indices.subarray(0,fixed))
+    regions=inside?null:mirrorRegions(mesh)
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ranges.indices,gl.STATIC_DRAW)
     count=mesh.length/7
     gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+(inside?0:640000*4),gl.DYNAMIC_DRAW)
     gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
-    gl.activeTexture(gl.TEXTURE1)
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+    if(image!==background){
+      gl.activeTexture(gl.TEXTURE1)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+      background=image
+    }
     return homes
   }
   function shadows(shear){
     const refresh=!shadowKey || shadowKey[0]!==shear[0] || shadowKey[1]!==shear[1]
     if(refresh){
-      cache.reset()
-      mirrorCache.reset()
+      cache.invalidate()
+      mirrorCache.invalidate()
       shadowKey=shear
     }
     gl.useProgram(shade)
@@ -633,7 +664,6 @@ export function renderer(canvas){
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.drawElements(gl.TRIANGLES,count-firstJoint,gl.UNSIGNED_INT,firstJoint*4)
     }
-    gl.viewport(0,0,canvas.width,canvas.height)
   }
 
   function draw(view,time,street,selected,sky,weather,show){
@@ -648,16 +678,6 @@ export function renderer(canvas){
     }
     const {w,h,right,up,depth,target,unit,cx,cy}=view
     const {day,night,dusk,lamps,hour}=sky
-    // Only ease the load during consecutive camera changes on slow devices.
-    // The first still frame returns to the selected resolution, even on pause.
-    const now=performance.now(),gap=now-lastFrame
-    const moving=priorView && priorView!==view && gap<420 && !show
-    const reduce=moving && (gap>28 || scaleX<1)
-    priorView=view
-    lastFrame=now
-    const rw=reduce?Math.ceil(w*.667):w,rh=reduce?Math.ceil(h*.667):h
-    scaleX=rw/w
-    scaleY=rh/h
     const shear=inside?windowDirection(sky.shadow):sky.shadow
     const flip=v=>[v[0],-v[1],v[2]]
     function uniforms(pass,mirror=false){
@@ -666,7 +686,6 @@ export function renderer(canvas){
       gl.uniform1f(at(pass,'hour'),hour)
       gl.uniform4f(at(pass,'light'),day,night,dusk,lamps)
       gl.uniform4fv(at(pass,'weather'),weather)
-      if(pass!==main)gl.uniform2f(at(pass,'frameScale'),scaleX,scaleY)
       if(pass===screen)return
       gl.uniform4f(at(pass,'lens'),unit*2/w,unit*2/h,cx*2/w-1,1-cy*2/h)
       for(const [name,v] of [['rightAxis',right],['upAxis',up],['depthAxis',depth],['origin',target]])
@@ -678,47 +697,69 @@ export function renderer(canvas){
       gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4,rows.length/16,gl.RGBA,gl.FLOAT,rows)
     }
     shadows(shear)
-    gl.useProgram(main)
-    gl.uniform1i(at(main,'poses'),6)
-    gl.uniform2fv(at(main,'shear'),shear)
-    gl.uniform1f(at(main,'cut'),show?.cut??-100)
-    gl.uniform1i(at(main,'grain'),5)
-    gl.uniform1i(at(main,'contact'),9)
-    gl.uniform1i(at(main,"inside"),inside)
-    gl.uniform1i(at(main,"selected"),selected)
-    gl.uniform1f(at(main,"street"),street)
-    gl.uniform1i(at(main,'shadows'),2)
-    gl.enable(gl.DEPTH_TEST)
+    function surfaces(pass,mirror){
+      gl.useProgram(pass)
+      uniforms(pass,mirror)
+      gl.uniform1i(at(pass,'mirror'),mirror)
+      gl.uniform2fv(at(pass,'shear'),shear)
+      gl.uniform1f(at(pass,'cut'),show?.cut??-100)
+      gl.uniform1i(at(pass,'selected'),selected)
+      gl.uniform1f(at(pass,'street'),street)
+    }
+    const wet=weather[1]>0
+    const hasMirror=!inside && !show
+    const rects=hasMirror?regions(view,wet):[]
+    const key=[selected,street,Number(wet),day,night,dusk,lamps,...weather]
     function geometry(buffer,width,height,mirror){
       gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
       gl.viewport(0,0,width,height)
-      gl.uniform1i(at(main,'mirror'),mirror)
-      uniforms(main,mirror)
-      const key=[selected,street,day,night,dusk,lamps,...shear,...weather]
       const layer=mirror?mirrorCache:cache
       function drawScenery(){
-        if(mirror){
-          mirrorMesh.draw(unit*.5)
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
-        }else gl.drawElements(gl.TRIANGLES,fixed,gl.UNSIGNED_INT,0)
-      }
-      if(!show && layer.restore(buffer,view,key,drawScenery)){
-        gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
-      }else{
+        if(mirror)gl.clearDepth(0)
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
         if(mirror){
-          drawScenery()
-          gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
-        }else gl.drawArrays(gl.TRIANGLES,0,count+(show?.ride?.length||0)/7)
+          // Depth zero rejects every mirror fragment except in the projected
+          // regions. The same depth mask also applies to animated reflections.
+          gl.clearDepth(1)
+          gl.enable(gl.SCISSOR_TEST)
+          for(const rect of rects){
+            gl.scissor(...rect)
+            gl.clear(gl.DEPTH_BUFFER_BIT)
+          }
+          gl.disable(gl.SCISSOR_TEST)
+          surfaces(opaque,true)
+          outdoor.reflect(unit*.5)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+        }else{
+          if(!inside){
+            // Bias only the preliminary depth. The complete colour pass
+            // still draws every visible triangle in the original layer order.
+            gl.useProgram(solid)
+            uniforms(solid)
+            gl.drawBuffers([gl.NONE])
+            gl.enable(gl.POLYGON_OFFSET_FILL)
+            gl.polygonOffset(0,2)
+            outdoor.prepass()
+            gl.disable(gl.POLYGON_OFFSET_FILL)
+            gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
+            surfaces(opaque,false)
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+          }
+          gl.drawElements(gl.TRIANGLES,fixed,gl.UNSIGNED_INT,0)
+        }
       }
+      if(inside)surfaces(main,false)
+      if(show || !layer.restore(buffer,view,key,drawScenery))drawScenery()
+      if(!inside)surfaces(main,mirror)
+      gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
+      if(show?.ride)gl.drawArrays(gl.TRIANGLES,count,show.ride.length/7)
     }
     // A cached reflected colour/depth pair allows people and their
     // reflections to use the exact same pose every frame.
-    const hasMirror=!inside && !show
-    if(hasMirror)geometry(reflection,mw,mh,true)
-    geometry(frame,rw,rh,false)
+    if(rects.length)geometry(reflection,mw,mh,true)
+    geometry(frame,w,h,false)
     gl.disable(gl.DEPTH_TEST)
-    halos.draw(rw,rh)
+    halos.draw()
     gl.viewport(0,0,w,h)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(screen)
@@ -746,19 +787,52 @@ export function renderer(canvas){
     gl.uniform2f(at(screen,'size'),w,h)
     gl.uniform2f(at(screen,'shift'),right[2]*.03,up[1]*.03-.02)
     gl.drawArrays(gl.TRIANGLES,0,3)
-    glow(view,time,sky,fixtures,actors,inside,scaleX,scaleY)
+    glow(view,time,sky,fixtures,actors,inside)
     smoke.draw(uniforms)
   }
   // A second framebuffer attachment tracks visible house fragments through
   // occlusion, so any visible wall or tile works from any camera angle.
-  function hit(x,y){
-    const rgba=new Uint8Array(4)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+  const rgba=new Uint8Array(4)
+  function pixel(x,y,destination){
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,frame)
     gl.readBuffer(gl.COLOR_ATTACHMENT1)
-    gl.readPixels(Math.floor(x*scaleX),Math.floor((canvas.height-y-1)*scaleY),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+    gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,destination)
     gl.readBuffer(gl.COLOR_ATTACHMENT0)
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null)
+  }
+  function hit(x,y){
+    pixel(x,y,rgba)
     return rgba[0]
   }
-  return {limit,resize,load,draw,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
+  // Queue the press pixel without stalling the next drag. A click consumes
+  // it on release. Hover waits for the GPU asynchronously in a separate slot.
+  const pack=gl.PIXEL_PACK_BUFFER
+  const press=gl.createBuffer(),hover=gl.createBuffer()
+  let pending
+  function capture(x,y,notify){
+    const buffer=notify?hover:press
+    gl.bindBuffer(pack,buffer)
+    gl.bufferData(pack,4,gl.STREAM_READ)
+    pixel(x,y,0)
+    gl.bindBuffer(pack,null)
+    function read(){
+      gl.bindBuffer(pack,buffer)
+      gl.getBufferSubData(pack,0,rgba)
+      gl.bindBuffer(pack,null)
+      return rgba[0]
+    }
+    if(!notify)return read
+    if(pending)gl.deleteSync(pending)
+    const fence=pending=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+    function poll(){
+      if(pending!==fence || !fence || gl.isContextLost())return
+      const status=gl.clientWaitSync(fence,0,0)
+      if(status===gl.TIMEOUT_EXPIRED){requestAnimationFrame(poll);return}
+      gl.deleteSync(fence)
+      pending=null
+      if(status!==gl.WAIT_FAILED)notify(read())
+    }
+    requestAnimationFrame(poll)
+  }
+  return {limit,resize,load,draw,hit,capture,greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
 }

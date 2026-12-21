@@ -22,7 +22,9 @@ export function mixer(ctx,report){
     node.goal=value
     node.gain.setTargetAtTime(value,ctx.currentTime,seconds)
   }
-  for(const name of ['music','ambient','effects','piano'])bus[name]=gain(master,0)
+  const world=gain(master,1)
+  for(const name of ['music','ambient','effects'])bus[name]=gain(world,0)
+  bus.piano=gain(master,0)
   const tone=ctx.createBiquadFilter()
   tone.frequency.value=16500
   tone.connect(bus.music)
@@ -51,7 +53,7 @@ export function mixer(ctx,report){
       report(({actions:'动作音效',outside:'环境人声',piano:'钢琴音色'})[name]+'加载失败')
     })
   }
-  let on=false,sleep,track,retiring,cleanup
+  let on=false,performing=false,sleep,track,retiring,cleanup
   function release(song){
     if(!song)return
     song.el.pause()
@@ -88,7 +90,14 @@ export function mixer(ctx,report){
   }
   function awake(){
     clearTimeout(sleep)
-    if(on && !document.hidden){
+    // The piano runs on this same clock. Silence the rest of the scene
+    // independently while a performance continues in a background tab.
+    fade(world,document.hidden?0:1,.019)
+    if(document.hidden){
+      track?.el.pause()
+      retiring?.el.pause()
+    }
+    if(on && (!document.hidden || performing)){
       ctx.resume().catch(()=>report('请点击音符重新开启声音'))
       fade(master,1,.03)
       stream()
@@ -98,6 +107,10 @@ export function mixer(ctx,report){
       if(document.hidden)stop()
       else sleep=setTimeout(stop,135)
     }
+  }
+  function performanceActive(value){
+    performing=value
+    if(document.hidden)awake()
   }
   document.addEventListener('visibilitychange',awake)
   function enable(yes,index,inPiano){
@@ -222,7 +235,9 @@ export function mixer(ctx,report){
     pedals=gain(bus.piano,1)
   }
   function note(n,when,elapsed){
-    if(!on || !banks.piano || voices.size>=96)return
+    // Defer distant notes if the longer background queue fills the voice pool.
+    if(voices.size>=96)return false
+    if(!on || !banks.piano)return
     const base=pianoRoots.reduce((a,b)=>Math.abs(n.key-a)<=Math.abs(n.key-b)?a:b)
     const [offset,length]=samples.piano['p'+base]
     const rate=2**((n.key-base)/12)
@@ -241,8 +256,9 @@ export function mixer(ctx,report){
     src.stop(end)
     voices.add(src)
     src.onended=()=>voices.delete(src)
+    return true
   }
-  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,
+  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}
