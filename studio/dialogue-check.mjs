@@ -4,8 +4,8 @@ import {projects} from '../src/pages.js'
 import {cast} from '../src/voices.js'
 import {dialogue,identity} from '../src/dialogue.js'
 import {exchanges,hours,moments,remarks,skies,invitations,visitorLines,seasons} from '../src/chatter.js'
-import {pickBase} from '../src/actors.js'
-import {demo,setPiece} from '../src/keyboard.js'
+import {actorBase,pickBase} from '../src/actors.js'
+import {demo,setPiece,liveScore,stageTime} from '../src/keyboard.js'
 import {prelude} from '../src/grand.js'
 
 const el={dataset:{},setAttribute(){},style:{setProperty(){}},classList:{toggle(){}},
@@ -67,6 +67,51 @@ assert.equal(el.dataset.speaker,cast.stage[0][0])
 talk.update(scene,'hall',view,1800,false,-6)
 assert.equal(el.dataset.speaker,cast.stage[1][0])
 talk.reset()
+// Model a wide shot and a close-up with deterministic hit targets.
+const songCues=[5,35].map(at=>({at,listeners:['听听'+at,'听见了'+at],player:'琴声'+at,partner:'合奏'+at}))
+const live=liveScore({...demo,duet:true},()=>.5)
+setPiece(live)
+const people=actors.speakers.filter(p=>p.zone==='stage'||p.zone==='hall').slice(-4)
+const data=new Float32Array(actors.data.length)
+for(const [i,p] of people.entries()){
+  const base=16*(p.head-actorBase)
+  data[base+5]=1
+  data[base+3]=200+i*100
+}
+let close=false
+const shot={actors:{...actors,data},hit:x=>{
+  const i=(x-200)/100
+  return close===(i>=2)?people[i].id:0
+}}
+const camera={...view,project:x=>[x,300]}
+const play=(t,cues=songCues)=>talk.update(shot,'hall',camera,100,false,t,{songCues:cues})
+play(5)
+assert.equal(el.textContent,'听听5')
+const student=el.dataset.speaker
+play(9)
+assert.notEqual(el.dataset.speaker,student)
+assert.equal(el.textContent,'听见了5')
+play(10,null)
+assert(el.hidden)
+play(live.slips[0].start+.5)
+assert(el.hidden)
+close=true
+play(35)
+assert(el.hidden)
+play(stageTime(35))
+assert.equal(el.textContent,'琴声35')
+play(stageTime(39))
+assert.equal(el.textContent,'合奏35')
+play(0)
+assert(el.hidden)
+play(5)
+assert.equal(el.textContent,'琴声5')
+talk.say(shot.actors,people[3].id,'hall')
+assert.equal(el.textContent,'合奏5')
+play(6,null)
+assert(el.hidden)
+talk.reset()
+setPiece(demo)
 const lines=[...Object.values(cast).flat().flatMap(row=>row.slice(1)),
   ...[exchanges,hours,moments,remarks,skies,invitations,visitorLines,seasons].flatMap(pool=>Object.values(pool).flat(2))]
 assert.equal(new Set(lines).size,lines.length)

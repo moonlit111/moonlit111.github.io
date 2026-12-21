@@ -76,7 +76,8 @@ setPiece(demo)
 // Exercise the exact assets and filenames the browser will request.
 const library=new URL('../assets/midi/',import.meta.url)
 const albums=JSON.parse(readFileSync(new URL('catalog.json',library),'utf8'))
-let tracksChecked=0
+const reviews=new Set(),lines=new Set()
+let tracksChecked=0,cuesChecked=0
 for(const [album,tracks] of Object.entries(albums)){
   const folder=new URL(encodeURIComponent(album)+'/',library)
   const names=tracks.map(t=>t.number+' '+t.title+'.mid')
@@ -88,6 +89,21 @@ for(const [album,tracks] of Object.entries(albums)){
     const song=score(readMidi(Uint8Array.from(data).buffer))
     assert.equal(Math.floor(song.duration),track.duration)
     assert(song.notes.every(n=>n.start>=0 && n.up>n.start && n.end>=n.up))
+    assert(track.review.trim() && !reviews.has(track.review),track.title)
+    reviews.add(track.review)
+    assert(track.cues.length>=3)
+    let end=0
+    for(const cue of track.cues){
+      assert(cue.at>=end && cue.at+7<song.duration,track.title)
+      assert.equal(cue.listeners.length,2)
+      assert.equal(!!cue.partner,song.duet,track.title)
+      for(const text of [...cue.listeners,cue.player,...(song.duet?[cue.partner]:[])]){
+        assert(text.trim() && text.length<=22 && !lines.has(text),text)
+        lines.add(text)
+      }
+      end=cue.at+7
+      cuesChecked++
+    }
     tracksChecked++
   }
 }
@@ -122,7 +138,7 @@ assert.equal(keyPose(stageTime(slip.at+.08)).depth[corrected.key-21],1)
 for(let t=0;t<demo.duration;t+=.13)assert(Math.abs(scoreTime(stageTime(t))-t)<1e-8)
 setPiece(demo)
 assert.equal(keyPose(slip.start+.8).scratch,0)
-console.log('Checked',tracksChecked,'built-in scores, shuffle history and live piano recovery.')
+console.log('Checked',tracksChecked,'built-in scores and reviews,',cuesChecked,'exchanges,',lines.size,'lines, shuffle history and live piano recovery.')
 
 function count(scene,end,step){
   const sounds={}
