@@ -12,6 +12,7 @@ export function concert(enable,redraw,resume){
   const notice=$('midi-notice'),title=$('score-name'),restore=$('restore')
   const mode=$('play-mode'),slips=$('piano-slips'),skip=$('skip-entrance')
   const prev=$('previous-score'),forward=$('next-score')
+  const review=$('score-review')
   const tip=notice.textContent
   let audio,running=false,held=false,position=0,anchor=0,timer,next,cycle=0,revision=0
   let displayed=-1,waiting=false,failed=false,canHear=false
@@ -27,6 +28,9 @@ export function concert(enable,redraw,resume){
   }
   function controls(){
     const idle=hall&&!loaded
+    review.hidden=!selection
+    review.querySelector('p').textContent=selection?.track.review??''
+    if(!selection)review.open=false
     $('recital-view').hidden=!hall||idle
     $('transport').hidden=play.hidden=seek.parentElement.hidden=idle
     restore.hidden=hall||source===demo
@@ -281,5 +285,8 @@ export function concert(enable,redraw,resume){
   panel.onkeydown=e=>{if(e.target.tagName==='SELECT')e.stopPropagation()}
   perform()
   controls()
-  return {frame,stop,venue,get performing(){return hall&&loaded&&position<piece.duration},retry(){failed=false;displayed=-1000}}
+  return {frame,stop,venue,
+    get performing(){return hall&&loaded&&position<piece.duration},
+    get songCues(){return running&&canHear?selection?.track.cues:undefined},
+    retry(){failed=false;displayed=-1000}}
 }

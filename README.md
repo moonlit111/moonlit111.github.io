@@ -36,6 +36,7 @@
 - 悬停招牌、选择房间、切换标签、点击学生、施法或触发院长出行都有声音反馈。落子、拼豆、弹球碰撞、街机发射、打字、书写、盖章都跟随动作。人物对话用文字气泡呈现，没有配音。
 - [琴房](https://moonlit111.github.io/#projects/piano)内季节配乐让位给钢琴。选择或拖入 .mid / .midi 文件即可在本机演奏。支持标准 MIDI 0 型、1 型、变速、力度、和弦和延音踏板，文件大小上限 8 MB。钢琴演奏 A0 到 C8 内的音符，跳过第 10 通道的打击乐。手部动作会简化密集和弦。可以拖动进度条、暂停、重播或回到示范曲。文件保留在当前页面内存中，不会传到服务器。
 - 在琴房或[月钟礼堂](https://moonlit111.github.io/#castle)的「三角钢琴」里打开「内置曲库」，可以按曲名搜索、按专辑筛选。选曲后，上一曲、下一曲和连播都使用这次筛选的结果。支持顺序播放、单曲播放、单曲循环、列表循环和随机播放。单首本地文件可以选择播放一次或循环。
+- 点曲目右侧的「赏析」可在选曲前阅读。演奏时展开控制区的「乐曲赏析」，文字会随切歌更新。每个专辑版本都单独收录了赏析和对话，按原谱进度触发。琴房里能看到小和的心声，礼堂近景能看到琴师和联弹搭档小音的反应，切到「看全场」还可以看到学生们接话。点击人物也能听听他们对当前乐段的感受。对白以文字气泡呈现。
 - 速度可在 0.5 到 1.5 倍之间调整，音高保持不变。礼堂首次开演时可以跳过登台。默认开启「偶尔弹错」，演奏者偶尔会误触邻键，停下来挠挠头，再从原来的和弦继续。取消勾选即可按原谱演奏，选择保存在当前浏览器。这个效果不会写入 MIDI 文件。
 - [内置曲库](assets/midi/)收录 Piano Echoes 的 4 张专辑、66 份钢琴 MIDI，由 GPUHub 上的 TransKun V2 Aug 从本地音频转写。保留各专辑的曲序和同名版本。标题用破折线连接曲名和原题标注的作品名，缺少作品名时使用专辑名。站点只按需加载选中的 MIDI。
 - 季节配乐和声音采样来自 CC0 素材库，详见[曲目、作者和素材出处](assets/audio/CREDITS.md)。内置 MIDI 另列，未包含原录音。
@@ -79,6 +80,7 @@
 - `src/model.js` 生成三维网格，`src/render.js` 负责镜头、动画着色器、阴影与像素渲染。浏览器未启用 WebGL 2 时，`src/software.js` 使用同一网格进行软件绘制，简化阴影与动画。
 - `src/app.js` 处理输入、招牌投影与季节切换，`src/effects.js` 处理粒子和魔法。重新生成天空需要 Python、Pillow、NumPy 和 SciPy。
 - `src/audio.js` 和 `src/sound.js` 处理本地音频、音量和场景切换，`src/cues.js` 根据动作触发效果。`src/songbook.js` 读取 [MIDI 目录](assets/midi/catalog.json)，`src/midi.js` 读取乐谱，`src/keyboard.js` 和 `src/concert.js` 让 88 键动画和音频使用同一份演奏时间表。运行 `node studio/sound-check.mjs` 检查曲库文件、音频索引、MIDI 计时和动作事件。
+- 曲库条目的 `review` 是赏析，`cues` 按原谱秒数 `at` 排列。每组有两句听众对话 `listeners`、一句演奏者心声 `player`，四手联弹另有 `partner`。运行 `node studio/dialogue-check.mjs` 检查对话交接、点击、暂停和演奏进度同步。
 - `src/street.js` 负责项目街的镜头和招牌，`src/seasons.js` 放置四季景物。鹈鹕、院长和自行车的模型与飞行动画位于 `src/pelican.js`。
 - `src/illumination.js` 处理反射、窗格光影和局部光源，`src/clock.js` 控制时间，`src/weather.js` 控制天气，`src/atmosphere.js` 绘制带深度遮挡的烟雾，`src/textures.js` 生成材质纹理。
 - `src/actors.js` 定义室外角色的关节、路线和互动，`src/ice.js` 建造冬季冰体，`src/ornaments.js` 负责店铺徽章、门窗细节与钟面刻度。

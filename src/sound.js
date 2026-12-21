@@ -208,5 +208,6 @@ export function soundscape(report,redraw,resume){
     }
     return position??t
   }
-  return {changeSeason,greet,magic,point,frame,streetLife,venue:piano.venue}
+  return {changeSeason,greet,magic,point,frame,streetLife,venue:piano.venue,
+    get songCues(){return piano.songCues}}
 }

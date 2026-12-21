@@ -690,7 +690,7 @@ function tick(now){
   dirty=false
   gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
   if(!flight)talk.update(gpu||cpu,room,view,now,paused,light.encore>4.4?undefined:light.recital,
-    {local,street,hour:light.hour,season,climate})
+    {local,street,hour:light.hour,season,climate,songCues:sound.songCues})
   if(castle.current){
     fx.indoor(paused?0:dt)
     return

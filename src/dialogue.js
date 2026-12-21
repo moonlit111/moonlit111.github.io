@@ -58,6 +58,7 @@ function activity(zone,index,time){
 
 export function dialogue(el){
   let active,next=0,timer,recital,prompt,invite,concert,pair,turn=0,world={},practice
+  let passage,speakers,part,comment
   let lastFlight=-Infinity
   const decks=new Map(),memory=new Map()
   function draw(pool,key=pool){
@@ -76,7 +77,7 @@ export function dialogue(el){
   }
   function reset(){
     clear()
-    recital=practice=prompt=pair=undefined
+    recital=practice=prompt=pair=passage=speakers=part=comment=undefined
     next=turn=0
   }
   function show(person,name,text,manual,now){
@@ -89,6 +90,11 @@ export function dialogue(el){
     if(!prompt||manual)timer=setTimeout(clear,manual?4750:3100)
     next=now+(manual?9500:pair?3340:11100)
   }
+  function songLine(person,index){
+    if(person.zone==='stage' && person.role===6)return passage.partner
+    if(person.zone==='stage'||Number.isFinite(practice))return passage.player
+    return passage.listeners[index]
+  }
   function line(actors,person,{profile,zone,index},now){
     const [name]=profile,state=remember(name)
     const {local=0,hour=12,season=2,climate=[]}=world
@@ -96,6 +102,10 @@ export function dialogue(el){
     const stage=zone==='stage'
     if(stage && !Number.isFinite(recital))return pick('curtain')
     if(zone==='piano' && Number.isFinite(practice) && stumble(practice))return pick('recover')
+    if(passage && state.passage!==passage){
+      state.passage=passage
+      return songLine(person,0)
+    }
     if(Number.isFinite(recital)){
       const t=scoreTime(recital),a=piece.escape
       if(a && Math.abs(t-closestClap(a,t)?.start)<.3)return pick(stage?'rhythm':'clap')
@@ -152,40 +162,70 @@ export function dialogue(el){
     const hat=[0,2,3,4,7].includes(person.role)
     return {x,y,top:y-size*(hat?1.27:.924),below:y+size*.81}
   }
+  function visible(scene,view,p){
+    const pt=anchor(scene.actors,view,p)
+    if(!pt||pt.top<view.h*.16||pt.y>view.h*.84||pt.x<view.w*.1||pt.x>view.w*.9)return false
+    const id=p.id??pickBase+scene.actors.people.indexOf(p)
+    return scene.hit(Math.floor(pt.x),Math.floor(pt.y))===id
+  }
+  function candidates(scene,view,people){
+    const found=[]
+    for(let j=0;j<people.length && found.length<2;j++){
+      const person=people[(j+turn)%people.length]
+      if(visible(scene,view,person))found.push(person)
+    }
+    if(found.length)turn++
+    return found
+  }
+  // Timed lines follow the original score, including when the live pianist
+  // hesitates. Only hit-test on a handoff, never on every animation frame.
+  function music(scene,view,time,paused){
+    const cues=world.songCues && !paused && time>=0 && time<piece.duration && !stumble(time)?world.songCues:undefined
+    const position=cues?scoreTime(time):0
+    const current=cues?.findLast(c=>c.at<=position)??cues?.[0]
+    const step=current && Math.floor((position-current.at)/3.5)
+    if(current===passage && step===part)return comment
+    if(current!==passage){
+      if(active && passage)clear()
+      passage=current
+      speakers=undefined
+    }
+    part=step
+    comment=undefined
+    if(!passage || active?.manual)return
+    if(part===0){
+      const people=scene.actors.speakers
+      speakers=candidates(scene,view,people.filter(p=>p.zone!=='stage'))
+      if(!speakers.length)speakers=people.filter(p=>p.zone==='stage' && visible(scene,view,p))
+    }else if(part!==1 || !speakers?.[1] || !visible(scene,view,speakers[1])){
+      speakers=undefined
+      return
+    }
+    const person=speakers[part]
+    if(person)comment={person,text:songLine(person,part)}
+    return comment
+  }
   function ambient(scene,room,view,now){
     const {actors}=scene,zone=room||'campus'
     if(!remarks[zone] || !room&&!world.street)return
     next=now+1800
-    // Recheck the intended speaker at each handoff. A wall or a camera
-    // move should end the exchange, never give both lines to one pupil.
-    const visible=p=>{
-      const pt=anchor(actors,view,p)
-      if(!pt||pt.top<view.h*.16||pt.y>view.h*.84||pt.x<view.w*.1||pt.x>view.w*.9)return false
-      const id=room?p.id:pickBase+actors.people.indexOf(p)
-      return scene.hit(Math.floor(pt.x),Math.floor(pt.y))===id
-    }
     let speaker,text
     if(!pair){
       const people=room?actors.speakers.filter(p=>(p.zone||room)===room):
         actors.walkers[0].meeting&&actors.walkers[1].meeting?actors.people.slice(0,2):[]
       if(!people.length)return
-      const candidates=[]
-      for(let j=0;j<people.length && candidates.length<2;j++){
-        const person=people[(j+turn)%people.length]
-        if(visible(person))candidates.push(person)
-      }
-      if(!candidates.length)return
-      turn++
-      if(candidates.length===2 && exchanges[zone]){
-        pair={speakers:candidates,script:draw(exchanges[zone]),at:0}
+      const found=candidates(scene,view,people)
+      if(!found.length)return
+      if(found.length===2 && exchanges[zone]){
+        pair={speakers:found,script:draw(exchanges[zone]),at:0}
       }else{
-        speaker=candidates[0]
+        speaker=found[0]
         text=draw(remarks[zone])
       }
     }
     if(pair){
       speaker=pair.speakers[pair.at%2]
-      if(pair.at && !visible(speaker)){pair=undefined;return}
+      if(pair.at && !visible(scene,view,speaker)){pair=undefined;return}
       text=pair.script[pair.at++]
       if(pair.at===pair.script.length)pair=undefined
     }
@@ -203,12 +243,13 @@ export function dialogue(el){
       concert=piece.cue
       invite=draw(invitations)
     }
-    const cue=piece.cue?.join && age>=.12 && age<3.96?invite[age<1.95?0:1]:undefined
+    const line=music(scene,view,time,paused)
+    const cue=piece.cue?.join && age>=.12 && age<3.96?invite[age<1.95?0:1]:line?.text
     if(cue!==prompt){
       if(active&&!active.manual)clear()
       prompt=cue
       if(cue&&!active){
-        const person=actors.speakers.find(p=>p.zone==='stage'&&p.role===(age<1.95?8:6))
+        const person=line?.person??actors.speakers.find(p=>p.zone==='stage'&&p.role===(age<1.95?8:6))
         if(person)show(person,identity(actors,person,room).profile[0],cue,false,now)
       }
     }
@@ -226,8 +267,9 @@ export function dialogue(el){
     const width=el.offsetWidth,height=el.offsetHeight
     const panel=document.getElementById('recital')
     const edge=panel.hidden?null:panel.getBoundingClientRect()
-    const below=top<height+65 || !!edge&&x-width/2<edge.right&&top-height-17<edge.bottom
-    const y=below?pt.below*h/view.h+15:top-17-height
+    const covered=edge && x-width/2<edge.right && top-height-17<edge.bottom
+    const below=top<height+65 || !!covered
+    const y=below?Math.max(pt.below*h/view.h+15,covered?edge.bottom+12:0):top-17-height
     el.classList.toggle('below',below)
     const left=Math.round(Math.min(w-width-10,Math.max(10,x-width/2)))
     el.style.setProperty('--tail',Math.round(Math.max(11,Math.min(width-17,x-left-3)))+'px')

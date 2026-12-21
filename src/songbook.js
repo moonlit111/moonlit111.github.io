@@ -58,7 +58,16 @@ export function songbook(current,select){
         dialog.close()
         select({track,tracks})
       }
-      list.append(row)
+      const item=document.createElement('div')
+      item.className='song-entry'
+      const review=document.createElement('details'),label=document.createElement('summary')
+      const text=document.createElement('p')
+      label.textContent='赏析'
+      label.setAttribute('aria-label',track.title+' 赏析')
+      text.textContent=track.review
+      review.append(label,text)
+      item.append(row,review)
+      list.append(item)
     }
     list.scrollTop=0
   }
