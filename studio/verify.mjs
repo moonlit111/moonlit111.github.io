@@ -118,6 +118,12 @@ for(let i=0;i<4;i++){
   const view={depth:[0,-.5,.866]}
   const pose=t=>actors.update(t,daylight(1120),[1,1,.4,0],view)
   assert.equal(actors.people.length,11)
+  for(const {lantern,glass,spark} of actors.people){
+    const material=node=>actors.data[(node-actorBase)*16+13]
+    assert.equal(material(lantern),0)
+    assert.equal(material(glass),2)
+    assert.equal(material(spark),2)
+  }
   const root=(actors.people[0].root-actorBase)*16
   const start=pose(3)[root+11]
   actors.greet(pickBase,3)
@@ -150,7 +156,21 @@ for(let i=0;i<4;i++){
 }
 assert.equal(new Set(projects.map(p=>dimensions[p.id].join(','))).size,projects.length)
 for(const {id} of projects){
-  const {mesh,actors,contacts}=city(2,id)
+  const {mesh,actors,contacts,lights}=city(2,id)
+  if(id==='piano'){
+    // The keys move, but the performance must not switch lights on or off.
+    const sample=recital=>{
+      const pose=actors.update(2,{recital}).slice()
+      return {pose,power:lights.map(l=>l.strength)}
+    }
+    const a=sample(.23),b=sample(1.42)
+    assert.deepEqual(a.power,b.power)
+    assert.notDeepEqual(a.pose,b.pose)
+    for(let k=0;k<a.pose.length;k+=16){
+      if(a.pose[k+13]===2)assert.deepEqual(a.pose.subarray(k,k+16),b.pose.subarray(k,k+16),
+        'Piano notes should not animate emissive geometry')
+    }
+  }
   assert.equal(contacts.length,256*256)
   assert(contacts.some(x=>x>160) && contacts.some(x=>x===0),'Missing furniture shadows in '+id)
   assert(mesh.every(Number.isFinite))

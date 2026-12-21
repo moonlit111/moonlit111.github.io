@@ -184,15 +184,16 @@ function character(i,season,g,joint){
   box(0,.701,0,.107,.136,.104,0x66f9ff,wand)
   box(0,-.036,0,.55,.067,.066,0xaefcff,spark)
   box(0,-.28,0,.064,.55,.066,0xaefcff,spark)
+  const glass=joint()
   box(0,-.188,0,.047,.201,.051,ink,lantern)
-  box(0,-.406,0,.247,.284,.235,0xffeb84,lantern)
+  box(0,-.406,0,.247,.284,.235,0xffeb84,glass)
   for(const v of [-.433,-.168])box(0,v,0,.304,.056,.298,wood,lantern)
   for(const e of [-1,1])box(e*.128,-.409,-.124,.033,.29,.03,wood,lantern)
   if(i===10){
     box(0,-.23,.13,.102,.093,3.22,0xbd784c,body)
     for(let j=-2;j<=2;j++)box(j*.101,-.26,1.626,.099,.132,1.12-.071*Math.abs(j),gold,body)
   }else band(0,.54,.008,.012,0x594261,shadow)
-  return {root,head,body,cape,eyes,limbs,book,lantern,wand,spark,umbrella,shadow}
+  return {root,head,body,cape,eyes,limbs,book,lantern,glass,wand,spark,umbrella,shadow}
 }
 
 export function cast(season,g){
@@ -201,6 +202,12 @@ export function cast(season,g){
   const people=coats.map((_,i)=>character(i,season,g,()=>actorBase+owners.push(i)-1))
   const data=new Float32Array(owners.length*16)
   for(let j=0;j<owners.length;j++)data[j*16+12]=pickBase+owners[j]
+  // Only the luminous glass and the spell emit light, not the lantern
+  // frame, gold embroidery or other similarly coloured parts of the pose.
+  for(const {glass,spark} of people){
+    data[(glass-actorBase)*16+13]=2
+    data[(spark-actorBase)*16+13]=2
+  }
   const walkers=people.map(()=>({}))
   const greetings=new Float32Array(people.length).fill(-100)
   const delay=new Float32Array(people.length)
@@ -272,6 +279,7 @@ export function cast(season,g){
       const left=j.limbs[0].cuff,right=j.limbs[1].cuff
       put(j.umbrella,j.body,-.397,.185,-.401,0,.121,-.15,coat)
       put(j.lantern,left,0,-.305,-.06,0,-.128+.24*stride,.18,carry)
+      put(j.glass,j.lantern,0,0,0)
       put(j.book,j.body,0,.244,-.526,0,.55,0,read)
       put(j.wand,right,0,-.26,-.041,0,-1.21-.2*sin(u*3),0,cast)
       put(j.spark,j.wand,0,.831,0,0,0,u*2,.56+.32*sin(u*6))

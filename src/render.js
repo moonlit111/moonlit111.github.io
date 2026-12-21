@@ -1,5 +1,5 @@
 import {windowDirection} from './clock.js'
-import {surfaceLight,localLights} from './illumination.js'
+import {surfaceLight,localLights,bloom} from './illumination.js'
 import {layers,reflector,sceneCache} from './sceneCache.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
@@ -305,9 +305,10 @@ void main(){
     if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
     if(houseId>0 && houseId<16 && houseId==selected)c=c*1.17+vec3(46,27,6);
   }
-  if(kind==48 && col.r>210. && col.g>195. && col.b<160.)c=mix(c,col,lamps*.89);
   bool lit=luminous || kind==28 || kind==29 || kind==9 || kind==19 || kind==26;
-  pick=vec4(float(houseId)/255.,reflection,kind==7?1.:kind==36?.5:0.,lit?0.:1.-.91*shade);
+  // The blue channel distinguishes water, ice and visible emitters.
+  bool emits=lit && kind!=28 && !(kind==2 && spec>.25);
+  pick=vec4(float(houseId)/255.,reflection,kind==7?1.:kind==36?.5:emits?.25:0.,lit?0.:1.-.91*shade);
   outColor=vec4(floor(c/9.+.5)*9./255.,mirror?1.:gl_FragCoord.z);
 }`
 const quad=`#version 300 es
@@ -318,7 +319,7 @@ void main(){
 }`
 const post=`#version 300 es
 precision highp float;
-uniform sampler2D building,sky,materials,reflectionMap,clouds;
+uniform sampler2D building,sky,materials,reflectionMap,clouds,emission;
 uniform highp sampler2D sceneDepth,actorShadow;
 uniform vec3 corner,across,above,along;
 uniform vec4 light,weather;
@@ -330,9 +331,6 @@ uniform int season;
 in vec2 uv;
 out vec4 pixel;
 ${surfaceLight}
-vec3 bright(vec4 c) {
-  return c.rgb*smoothstep(.71,1.,max(c.r,c.g));
-}
 void main(){
   vec2 at=uv*frameScale;
   vec4 b=texture(building,at);
@@ -370,9 +368,12 @@ void main(){
     float lunar=1.-smoothstep(-.13,-.01,sin(a));
     air+=vec3(.94,.54,.196)*exp(-sr*8.)*daylight;
     if(sr<.059)air=mix(air,vec3(1.,.99,.77),daylight);
-    air+=vec3(.55,.38,.16)*floor(15.*exp(-r*17.))/15.*lunar;
-    if(r<.067 && length(m-vec2(.025,-.017))>.054)air=mix(air,vec3(1.,.945,.707),lunar);
-    if(r<.058 && length(m-vec2(.025,-.017))>.058)air=mix(air,vec3(1.,1.,.835),lunar);
+    // Measure from the bright crescent, keeping the eclipsed centre dark.
+    float inner=length(m-vec2(.025,-.017));
+    float arc=max(0.,max(r-.067,.054-inner));
+    air+=vec3(.205,.155,.084)*exp(-arc*42.)*lunar;
+    if(r<.067 && inner>.054)air=mix(air,vec3(1.,.945,.707),lunar);
+    if(r<.058 && inner>.058)air=mix(air,vec3(1.,1.,.835),lunar);
     air=mix(air,mist*(.48+lum*.76),weather.x*.8);
     if(weather.x>.01 && st.y<.49){
       vec2 drift=(floor(st*vec2(960.,540.))/vec2(960.,540.))*vec2(1.71,2.63);
@@ -403,7 +404,6 @@ void main(){
     }
     if(hasMirror && info.g>.02)c=reflectedLight(c,p,uv,info.rgb);
   }
-  vec3 halo=vec3(0);
   float occlusion=0.;
   float border=0.;
   int stride=frameScale.x<1.?2:1;
@@ -411,8 +411,6 @@ void main(){
     float a=float(j)*.7854;
     vec2 v=vec2(cos(a),sin(a))/size;
     vec4 n=texture(building,at+v);
-    halo+=bright(n)*.035*float(stride);
-    if(stride==1)halo+=bright(texture(building,at+v*((j&1)==0?3.:6.)))*.036;
     occlusion+=step(.011,b.a-n.a)*step(.1,n.a)*.055*float(stride);
     if(n.a>.1 && (b.a<.1 || b.a-n.a>.019))border=.85;
   }
@@ -424,7 +422,10 @@ void main(){
     c=floor(c*19.+.5)/19.;
   }
   c+=shaft*(1.-c*.87);
-  c+=halo*vec3(1.,.56,.31)*(roomBackground?.34:.24+.8*light.w);
+  vec2 texels=vec2(textureSize(emission,0));
+  vec2 end=ceil(round(size*frameScale)/3.)-.5;
+  vec3 halo=texture(emission,min(at*size/3.,end)/texels).rgb;
+  c+=halo*(1.-clamp(c,0.,1.))*(roomBackground?.44:.26+.39*light.w);
   if(!roomBackground && b.a>.1)c=mix(c,mist,weather.z*smoothstep(.31,.71,b.a)*.87);
   if(!roomBackground)c=mix(c,air,smoothstep(.82,1.,1.-uv.y)*.86);
   c*=1.-.59*dot(uv-.5,uv-.5);
@@ -477,6 +478,7 @@ export function renderer(canvas){
     return uniforms.get(name)
   }
   const glow=localLights(gl,program,at)
+  const halos=bloom(gl,program,quad,at)
   const smoke=plumes(gl,program)
   const reflection=gl.createFramebuffer(),mirrorDepth=gl.createRenderbuffer()
   const light=gl.createFramebuffer()
@@ -540,6 +542,7 @@ export function renderer(canvas){
     }
     priorView=null
     cache.resize(w,h)
+    halos.resize(w,h)
     canvas.width=w;canvas.height=h
     gl.viewport(0,0,w,h)
     gl.activeTexture(gl.TEXTURE0)
@@ -706,12 +709,14 @@ export function renderer(canvas){
     const hasMirror=!inside && !show
     if(hasMirror)geometry(reflection,mw,mh,true)
     geometry(frame,rw,rh,false)
-    gl.viewport(0,0,w,h)
     gl.disable(gl.DEPTH_TEST)
+    halos.draw(rw,rh)
+    gl.viewport(0,0,w,h)
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     gl.useProgram(screen)
     uniforms(screen)
     gl.uniform1i(at(screen,'sceneDepth'),7)
+    gl.uniform1i(at(screen,'emission'),10)
     gl.uniform1i(at(screen,'hasMirror'),hasMirror)
     gl.uniform1f(at(screen,'reflectionScale'),reflectionScale(view))
     gl.uniform2fv(at(screen,'shear'),shear)

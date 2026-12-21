@@ -13,11 +13,8 @@ export function pianoKeys(g,rig,accent){
     const m=joint()
     if(black)box(0,0,-.196,.059,.128,.42,0x1b1129,m)
     else box(0,0,-.366,.089,.129,.73,paper,m)
-    const marker=joint(2)
-    box(0,.068,black?-.329:-.632,black?.057:.083,.017,.155,black?gold:blue,marker)
-    return {m,marker}
+    return m
   })
-  const pools=Array.from({length:5},(_,i)=>g.light((i-2)*.972,1.967,-.863,1.286,i<2?0x55ccff:0xffbd66,0))
   // A floor hinge under the right shoe operates the sustain pedal.
   const damper=joint()
   for(let i=-1;i<=1;i++){
@@ -34,13 +31,9 @@ export function pianoKeys(g,rig,accent){
   rig.animate((t,sky)=>{
     const scoreTime=sky?.recital??t
     const beat=scoreTime/.319,{depth,hands,pedal:hold}=keyPose(scoreTime)
-    for(const light of pools)light.strength=0
-    keys.forEach(({m,marker},i)=>{
+    keys.forEach((m,i)=>{
       const {x,black}=keyboard[i]
       put(m,frame,x,black?1.74:1.61,-.134,0,-depth[i]*(black?.146:.095))
-      put(marker,m,0,0,0,0,0,0,depth[i])
-      const light=pools[Math.max(0,Math.min(4,Math.round(x/.974)+2))]
-      light.strength=Math.max(light.strength,depth[i]*.742)
     })
     const pedal=.245-.205*hold
     const down=Math.max(...depth)

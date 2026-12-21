@@ -124,16 +124,94 @@ vec3 reflectedLight(vec3 c,vec3 p,vec2 screen,vec3 info){
 `
 
 
-// One instanced quad per source. Reconstruct distance to the visible surface
-// from depth instead of looping over every light at every screen pixel.
+// Only visible emissive fragments contribute to bloom. Average the complete
+// footprint before blurring so small windows and candles have stable edges.
+const extract=`#version 300 es
+precision highp float;
+uniform sampler2D building,materials;
+uniform ivec2 extent;
+out vec4 color;
+void main(){
+  ivec2 start=ivec2(gl_FragCoord.xy)*3;
+  vec3 sum=vec3(0.);
+  for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+    ivec2 p=min(start+ivec2(i,j),extent-1);
+    float tag=texelFetch(materials,p,0).b;
+    if(tag>.1 && tag<.3){
+      vec3 c=texelFetch(building,p,0).rgb;
+      float hot=smoothstep(.65,.99,max(c.r,max(c.g,c.b)));
+      sum+=c*c*hot;
+    }
+  }
+  color=vec4(sum/9.,1.);
+}`
+const soften=`#version 300 es
+precision highp float;
+uniform sampler2D source;
+uniform vec2 stepUV,limit;
+in vec2 uv;
+out vec4 color;
+void main(){
+  vec2 p=uv*limit;
+  vec2 end=limit-.5/vec2(textureSize(source,0));
+  vec2 nearTap=stepUV*1.385;
+  vec2 farTap=stepUV*3.231;
+  color=.227*texture(source,p)
+    +.3162*(texture(source,min(p+nearTap,end))+texture(source,p-nearTap))
+    +.0703*(texture(source,min(p+farTap,end))+texture(source,p-farTap));
+}`
+export function bloom(gl,program,quad,at){
+  const gather=program(quad,extract),blur=program(quad,soften)
+  const targets=[10,11].map(slot=>{
+    const frame=gl.createFramebuffer(),texture=gl.createTexture()
+    gl.activeTexture(gl.TEXTURE0+slot)
+    gl.bindTexture(gl.TEXTURE_2D,texture)
+    for(const key of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR)
+    for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,frame)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0)
+    return {frame,slot}
+  })
+  let width,height
+  function resize(w,h){
+    width=Math.ceil(w/3);height=Math.ceil(h/3)
+    for(const {slot} of targets){
+      gl.activeTexture(gl.TEXTURE0+slot)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+    }
+  }
+  function draw(w,h){
+    const u=Math.ceil(w/3),v=Math.ceil(h/3)
+    gl.viewport(0,0,u,v)
+    gl.useProgram(gather)
+    gl.uniform2i(at(gather,'extent'),w,h)
+    gl.uniform1i(at(gather,'materials'),3)
+    gl.uniform1i(at(gather,'building'),0)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,targets[0].frame)
+    gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.useProgram(blur)
+    gl.uniform2f(at(blur,'limit'),u/width,v/height)
+    const spread=Math.max(.67,Math.min(1.55,h/760))
+    for(const i of [0,1]){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,targets[1-i].frame)
+      gl.uniform1i(at(blur,'source'),targets[i].slot)
+      gl.uniform2f(at(blur,'stepUV'),i?0:spread/width,i?spread/height:0)
+      gl.drawArrays(gl.TRIANGLES,0,3)
+    }
+  }
+  return {resize,draw}
+}
+
+// Local light illuminates surfaces in its volume. It never draws a sprite
+// in empty space, even for a light hanging over a table or behind a roof.
 export const maxLights=96
 const vertex=`#version 300 es
-uniform vec4 bulbs[${maxLights}],colors[${maxLights}];
-uniform vec2 screenSize,frameScale;
-uniform highp sampler2D sceneDepth;
+uniform vec4 bulbs[${maxLights}];
+uniform vec3 colors[${maxLights}];
+uniform vec2 screenSize;
 uniform float unit;
 out vec2 offset;
-flat out vec4 glow;
+flat out vec3 glow;
 flat out vec2 sphere;
 void main(){
   int i=gl_InstanceID;
@@ -143,50 +221,56 @@ void main(){
   offset=q;
   sphere=l.zw;
   glow=colors[i];
-  vec2 center=l.xy/screenSize;
-  float front=textureLod(sceneDepth,center*frameScale,0.).r;
-  if(any(lessThan(center,vec2(0.))) || any(greaterThan(center,vec2(1.))) ||
-     front+.15*l.w/270.<l.z)glow.w=0.;
   gl_Position=vec4((l.xy+q*l.w*unit)/screenSize*2.-1.,0.,1.);
 }`
 const fragment=`#version 300 es
 precision highp float;
 uniform highp sampler2D sceneDepth;
 uniform vec2 frameScale;
+uniform float unit;
 in vec2 offset;
-flat in vec4 glow;
+flat in vec3 glow;
 flat in vec2 sphere;
 out vec4 color;
 void main(){
   float radial=dot(offset,offset);
   if(radial>=1.)discard;
-  float z=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy*frameScale),0).r;
+  ivec2 p=ivec2(gl_FragCoord.xy*frameScale);
+  float z=texelFetch(sceneDepth,p,0).r;
   float d=(z-sphere.x)*270./sphere.y;
   float falloff=max(0.,1.-radial-d*d);
-  float halo=glow.w*exp2(-radial*37.)*smoothstep(-.28,-.06,d);
-  // A tighter bright core and a much softer outer pool.
-  float power=falloff*falloff*(.326+.217*falloff)+halo*.32;
-  color=vec4(glow.rgb*power,0.);
+  if(falloff<=0.)discard;
+  // In this orthographic frame the local depth slope gives a surface
+  // normal. A shade or roof facing away receives only indirect light.
+  ivec2 end=ivec2(round(vec2(textureSize(sceneDepth,0))*frameScale))-1;
+  vec2 slope=vec2(texelFetch(sceneDepth,min(p+ivec2(1,0),end),0).r,
+                  texelFetch(sceneDepth,min(p+ivec2(0,1),end),0).r)-z;
+  slope*=270.*unit*frameScale;
+  vec3 normal=normalize(vec3(slope,-1.));
+  float facing=dot(normal,vec3(-offset,-d))*inversesqrt(.008+radial+d*d);
+  float weight=1.-smoothstep(4.,12.,max(abs(slope.x),abs(slope.y)));
+  float diffuse=mix(.43,max(0.,facing),weight);
+  float power=falloff*falloff*(.108+.418*diffuse);
+  color=vec4(glow*power,0.);
 }`
 
 export function localLights(gl,program,at){
   const pass=program(vertex,fragment)
-  const bulbs=new Float32Array(maxLights*4),colors=new Float32Array(maxLights*4)
+  const bulbs=new Float32Array(maxLights*4),colors=new Float32Array(maxLights*3)
   const {sin}=Math
   return (view,t,sky,fixtures,actors,inside,scaleX,scaleY)=>{
     const {w,h,unit,target,depth}=view
     let count=0
-    function add(x,y,z,r,color,power,halo=1){
+    function add(x,y,z,r,color,power){
       if(power<.009 || count>=maxLights)return
       const [u,v]=view.project(x,y,z),s=r*unit
       if(u< -s || u>w+s || v< -s || v>h+s)return
       const dist=(x-target[0])*depth[0]+(y-target[1])*depth[1]+(z-target[2])*depth[2]
-      const a=count++*4
+      const a=count*4,b=count++*3
       bulbs[a]=u;bulbs[a+1]=h-v;bulbs[a+2]=.5+dist/270;bulbs[a+3]=r
-      colors[a]=(color>>16)*power/255
-      colors[a+1]=(color>>8&255)*power/255
-      colors[a+2]=(color&255)*power/255
-      colors[a+3]=halo
+      colors[b]=(color>>16)*power/255
+      colors[b+1]=(color>>8&255)*power/255
+      colors[b+2]=(color&255)*power/255
     }
     const intensity=inside?.355+.645*sky.lamps:sky.lamps
     for(const {position:[x,y,z],radius,color,strength} of fixtures){
@@ -210,8 +294,8 @@ export function localLights(gl,program,at){
       }
       const dim=.48+.47*sky.lamps
       add(0,3.65+.32*sin(t*1.6),13,4.52,0x49cffd,dim*(.77+.09*sin(t*2.)))
-      add(0,1.04,13,4.32,0x2989fe,dim*.784,0)
-      add(0,5.1,36.69,5.7,0xb065fc,dim*(.58+.1*sin(t*1.49)),.51)
+      add(0,1.04,13,4.32,0x2989fe,dim*.784)
+      add(0,5.1,36.69,5.7,0xb065fc,dim*(.58+.1*sin(t*1.49)))
     }
     if(!count)return
     gl.useProgram(pass)
@@ -220,7 +304,7 @@ export function localLights(gl,program,at){
     gl.uniform2f(at(pass,'screenSize'),w,h)
     gl.uniform1f(at(pass,'unit'),unit)
     gl.uniform4fv(at(pass,'bulbs[0]'),bulbs,0,count*4)
-    gl.uniform4fv(at(pass,'colors[0]'),colors,0,count*4)
+    gl.uniform3fv(at(pass,'colors[0]'),colors,0,count*3)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR)
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,count)
