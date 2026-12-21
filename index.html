@@ -11,7 +11,7 @@
     // Pages gives all files in one deployment the same Last-Modified date.
     // Relative imports do not inherit their parent's query string.
     const build=Math.floor(Date.parse(document.lastModified)/1000)
-    const modules='activity actors app atmosphere audio beads campus clock concert cues effects flight gomoku ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software sound strategy street textures weather workshops'
+    const modules='activity actors app atmosphere audio beads campus castle castleMap castleNav classrooms clock concert cues effects flight gomoku grand greatHall ice icons illumination interiors keyboard lots midi model ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers weather workshops'
     const imports={}
     for(const path of [...modules.split(' ').map(m=>'./src/'+m+'.js'),'./assets/spells.js']){
       imports[path]=path+'?v='+build
@@ -64,19 +64,25 @@
     </header>
     <nav id="sites" aria-label="探索学院">
       <a class="frame marker" data-icon="flask" href="#projects">项目工坊</a>
-      <a class="frame marker" data-icon="hat" href="#about">关于我</a>
-      <a class="frame marker" data-icon="book" href="#blog">博客书阁</a>
+      <a class="frame marker" data-icon="hat" href="#castle">进入城堡</a>
+      <a class="frame marker" data-icon="book" href="#castle/library">博客书阁</a>
     </nav>
     <div id="street-tools" hidden>
       <a href="#" class="frame" id="leave">‹ 返回学院</a>
-      <a href="#projects/list" class="frame">项目列表</a>
+      <a href="#projects/list" class="frame" id="project-list">项目列表</a>
+      <button class="frame" id="castle-open" aria-expanded="false" aria-controls="castle-map" hidden></button>
+      <nav id="castle-map" class="frame" aria-label="城堡导览" hidden></nav>
     </div>
     <nav id="houses" aria-label="项目街的房子" hidden></nav>
+    <nav id="castle-actions" class="frame" aria-label="场景互动" hidden></nav>
+    <aside id="recital" class="frame" hidden>
+      <button id="recital-close" data-icon="close" aria-label="收起钢琴控制"></button>
+    </aside>
     <section id="instrument" aria-label="钢琴演奏" hidden>
       <input id="midi" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
-      <div class="score-tools">
-        <button id="choose-midi">选择 MIDI</button>
-        <button id="piano-play">暂停</button>
+      <div class="score-tools score-source">
+        <button id="open-scores" data-icon="notes" aria-haspopup="dialog">内置曲库</button>
+        <button id="choose-midi">本地 MIDI</button>
         <button id="restore" hidden>示范曲</button>
       </div>
       <div id="score-name">示范曲</div>
@@ -84,8 +90,40 @@
         <input id="seek" type="range" min="0" max="1" step=".01" value="0" aria-label="演奏进度">
         <small id="elapsed"></small>
       </div>
+      <div class="score-tools" id="transport">
+        <button id="previous-score" aria-label="上一曲" title="上一曲" hidden></button>
+        <button id="piano-play">暂停</button>
+        <button id="next-score" aria-label="下一曲" title="下一曲" hidden></button>
+        <button id="skip-entrance" hidden>跳过登台</button>
+        <select id="play-mode" aria-label="播放模式" hidden>
+          <option value="order">顺序播放</option>
+          <option value="repeat">单曲循环</option>
+          <option value="loop">列表循环</option>
+          <option value="shuffle">随机播放</option>
+          <option value="once">单曲播放</option>
+        </select>
+      </div>
+      <div class="score-options">
+        <label>速度 <select id="piano-speed" aria-label="演奏速度">
+          <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+        </select></label>
+        <label title="弹错时会停下来挠挠头，再继续演奏"><input type="checkbox" id="piano-slips" checked>偶尔弹错</label>
+      </div>
       <small id="midi-notice" role="status">可拖入 .mid 文件，仅在本机播放</small>
     </section>
+    <dialog id="songbook" class="frame" aria-labelledby="book-title">
+      <div class="panel-top">
+        <h2 id="book-title" data-icon="notes">内置曲库</h2>
+        <small id="book-count" role="status"></small>
+        <button id="book-close" data-icon="close" aria-label="关闭曲库"></button>
+      </div>
+      <div class="book-filters">
+        <input type="search" id="song-search" aria-label="搜索曲名或专辑" placeholder="搜索曲名或专辑">
+        <select id="song-album" aria-label="选择专辑"><option value="">全部专辑</option></select>
+      </div>
+      <div id="song-list"></div>
+    </dialog>
     <aside id="room-info" hidden aria-live="polite"></aside>
     <div id="seasons" class="frame" role="group" aria-label="选择季节">
       <button data-icon="spring" aria-label="春季">春</button>

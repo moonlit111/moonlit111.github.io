@@ -4,6 +4,8 @@ import {layers,sceneryBuffers,mirrorRegions,sceneCache} from './sceneCache.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
 import {city} from './model.js'
+import {actorBase} from './actors.js'
+import {castleRooms,castleScale,inHall,cutDepth} from './castleMap.js'
 
 // Both passes fetch the same pose so a moving hand casts a moving shadow.
 const joints = `
@@ -58,8 +60,8 @@ void main(){
     p.y+=.61*sin(time*.49+point.x*.33);
     p.x+=.6*cos(time*.62+point.z*.12);
   }
-  if(surface>=1000.){
-    int j=int(surface)-1000;
+  if(surface>=${actorBase}.){
+    int j=int(surface)-${actorBase};
     p=transformJoint(j,point);
     vec2 meta=texelFetch(poses,ivec2(3,j),0).xy;
     houseId=int(meta.x);
@@ -73,18 +75,18 @@ const shadowVertex=`#version 300 es
 layout(location=0) in vec3 point;
 layout(location=2) in float surface;
 uniform vec2 shear;
-uniform bool inside,castActors;
+uniform bool inside,castActors,hall;
 out vec3 caster;
 ${joints}
 void main(){
   vec3 p=point;
-  if(surface>=1000.)p=transformJoint(int(surface)-1000,point);
+  if(surface>=${actorBase}.)p=transformJoint(int(surface)-${actorBase},point);
   else if(int(surface)%100>=8){
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
   caster=p;
-  gl_Position=vec4((p.xz-vec2(0.,27.)+shear*p.y)/((inside||castActors)?44.:68.),-p.y/65.,1.);
+  gl_Position=vec4((p.xz-vec2(0.,hall?5.3625:27.)+shear*p.y)/(hall?58.:(inside||castActors)?44.:68.),-p.y/65.,1.);
 }`
 const frag = `#version 300 es
 precision highp float;
@@ -104,6 +106,8 @@ uniform bool inside;
 uniform float cut;
 uniform sampler2D grain,contact;
 uniform int selected;
+uniform bool castle,hall;
+uniform float nearCut;
 uniform int season;
 uniform float time;
 layout(location=0) out vec4 outColor;
@@ -114,7 +118,7 @@ float hash(vec2 p){
   return fract((a.x+a.y)*a.z);
 }
 void main(){
-  if(kind==31 && p.y<cut)discard;
+  if(gl_FragCoord.z<nearCut || (kind==31 && p.y<cut))discard;
   if(mirror && (p.y<.04 || kind==4 || kind==7 || kind==8 || kind==36))discard;
   vec3 c=col;
   float x=abs(p.x), z=p.z;
@@ -270,7 +274,7 @@ void main(){
   float shade=0.;
   bool luminous=kind==2 || kind==42;
   if(!luminous && kind!=7 && kind!=8 && kind!=9 && kind!=26 && kind!=28 && kind!=29 && kind!=31){
-    vec2 suv=(p.xz-vec2(0.,27.)+shear*p.y)/(inside?88.:136.)+.5;
+    vec2 suv=(p.xz-vec2(0.,hall?5.3625:27.)+shear*p.y)/(hall?116.:inside?88.:136.)+.5;
     float incidence=abs(dot(normal,sun));
     float bias=min(.97,(inside?.048:.087)/max(incidence,.01));
     for(int s=0;s<4;s++){
@@ -278,6 +282,7 @@ void main(){
       float ceiling=(.5-texture(shadows,suv+offset).r)*130.;
       shade+=.25*step(p.y+bias,ceiling);
     }
+    if(hall && any(greaterThan(abs(suv-.5),vec2(.5))))shade=0.;
     c*=mix(vec3(1.),vec3(.65,.71,.875),shade*(inside?1.:(1.-clouds*.65)));
 
   }
@@ -302,30 +307,49 @@ void main(){
     c+=spec*(vec3(143,137,121)*shine+vec3(81,114,195)*fresnel);
   }
   if(inside){
-    vec3 room=vec3(p.x,p.y,p.z-13.)*.25;
+    vec3 room=p/(castle?float(${castleScale}):4.)-vec3(0.,0.,3.25);
     float lantern=length(room-vec3(-2.98,4.35,2.28));
     if(kind!=2 && kind!=28 && kind!=29){
       c*=mix(vec3(.943,.938,1.),vec3(.524,.563,.785),night);
       c*=1.-.087*clouds;
-      c+=vec3(60,79,107)*day*exp(-length(room-vec3(-4.3,3.8,3.5))*.35);
-      c+=vec3(45,28,8)*exp(-lantern*.77);
+      if(hall){
+        // Warm stage light and coloured reflections from the clerestory.
+        float pool=length(vec2(room.x,room.z+1.8)*vec2(.93,.86));
+        c+=vec3(29,17,6)*(1.-smoothstep(2.,5.8,pool))*(1.-smoothstep(4.,8.,room.y));
+        if(kind==49){
+          // Glancing bands of skylight on the lacquer of the open lid.
+          vec3 ray=reflect(depthAxis,normal);
+          float band=abs(fract((room.x+.76*room.z)*.32+ray.x*.52+ray.y*.76)-.5);
+          float gloss=(1.-smoothstep(.043,.21,band))*.71+(1.-smoothstep(.015,.026,abs(band-.24)))*.35;
+          c=col+vec3(24,25,38)*gloss;
+        }
+        float side=abs(room.x);
+        float strip=abs(mod(room.z+room.x*.19+room.y*.21,8.5)-4.25);
+        float glass=(1.-smoothstep(2.1,3.1,strip))*smoothstep(9.,21.,side);
+        vec3 hue=mix(vec3(52,38,98),vec3(18,65,119),step(1.26,strip));
+        c+=hue*glass*(.16+.38*day)*(1.-clouds*.62);
+      }else{
+        c+=vec3(60,79,107)*day*exp(-length(room-vec3(-4.3,3.8,3.5))*.35);
+        c+=vec3(45,28,8)*exp(-lantern*.77);
+        c+=vec3(31,49,78)*exp(-length(room-vec3(-4.4,2.84,3.5))*.51);
+      }
       if(room.y<.102 && normal.y>.9){
-        float cover=texture(contact,(room.xz+vec2(6.,5.))*.0625).r;
+        float cover=texture(contact,castle?room.xz/56.+.5:(room.xz+vec2(6.,5.))*.0625).r;
         c*=1.-cover*vec3(.48,.53,.42);
       }
-      c+=vec3(31,49,78)*exp(-length(room-vec3(-4.4,2.84,3.5))*.51);
       c-=max(c-vec3(178.),vec3(0.))*.60;
     }
   }
   if(street>0.){
     float side=smoothstep(14.,21.,abs(p.x))+smoothstep(32.,39.,p.z)+smoothstep(2.,9.,-p.z);
     if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
-    if(houseId>0 && houseId<16 && houseId==selected)c=c*1.17+vec3(46,27,6);
   }
+  int targetId=!inside && kind==42?9:houseId;
+  if(houseId>0 && (inside||houseId<16) && houseId==selected)c=c*1.17+vec3(46,27,6);
   bool lit=luminous || kind==28 || kind==29 || kind==9 || kind==19 || kind==26;
   // The blue channel distinguishes water, ice and visible emitters.
   bool emits=lit && kind!=28 && !(kind==2 && spec>.25);
-  pick=vec4(float(houseId)/255.,reflection,kind==7?1.:kind==36?.5:emits?.25:0.,lit?0.:1.-.91*shade);
+  pick=vec4(float(targetId)/255.,reflection,kind==7?1.:kind==36?.5:emits?.25:0.,lit?0.:kind==49?.16:1.-.91*shade);
   outColor=vec4(floor(c/9.+.5)*9./255.,mirror?1.:gl_FragCoord.z);
 }`
 const quad=`#version 300 es
@@ -343,7 +367,7 @@ uniform vec4 light,weather;
 uniform float hour,time;
 uniform vec2 size;
 uniform vec2 shift;
-uniform bool roomBackground;
+uniform bool roomBackground,hall;
 uniform int season;
 in vec2 uv;
 out vec4 pixel;
@@ -406,11 +430,11 @@ void main(){
   if(b.a>.1){
     vec4 info=texture(materials,uv);
     vec3 p=worldPosition();
-    if(roomBackground)shaft=lightShaft(p);
+    if(roomBackground && !hall)shaft=lightShaft(p);
     if(info.a>.0){
       float occlusion=movingShadow(p);
       if(roomBackground){
-        c=windowLight(c,p,info.a*(1.-occlusion));
+        if(!hall)c=windowLight(c,p,info.a*(1.-occlusion));
       }else if(weather.x>.01 && p.y>-.16){
         float cloud=textureLod(clouds,p.xz*.018+vec2(.008,-.012)*time,0.).b;
         c*=1.-.26*weather.x*light.x*smoothstep(.25,.68,cloud)*info.a;
@@ -430,6 +454,7 @@ void main(){
   vec4 nearest=min(mix(vec4(2.),sides,validS),mix(vec4(2.),corners,validC));
   float front=min(min(nearest.x,nearest.y),min(nearest.z,nearest.w));
   float border=(b.a<.1?front<=1.:b.a-front>.019)?.85:0.;
+  if(hall && b.a>.1)border*=.45;
   if(b.a<.1)c=air;
   else c=mix(c,vec3(.44,.29,.69),smoothstep(.54,.79,b.a)*.4);
   c=mix(c,vec3(.095,.059,.19),max(occlusion,border)*(1.-smoothstep(.8,1.,c.r)));
@@ -492,10 +517,10 @@ export function renderer(canvas){
   const shade=program(shadowVertex,`#version 300 es
     precision highp float;
     in vec3 caster;
-    uniform bool inside;
+    uniform bool inside,hall;
     void main(){
       // Backing panel behind the lancet window.
-      if(inside && caster.x< -16.12 && abs(caster.z-27.)<5.4 &&
+      if(inside && !hall && caster.x< -16.12 && abs(caster.z-27.)<5.4 &&
          caster.y>6.48 && caster.y<20.95)discard;
     }`)
   const locations=new Map()
@@ -548,7 +573,7 @@ export function renderer(canvas){
   texture(5)
   for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-  let count,season,inside,mw,mh,shadowKey,lid,raised=false
+  let count,season,inside,hall,mw,mh,shadowKey,lid,raised=false
   texture(6)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,1,0,gl.RGBA,gl.FLOAT,null)
   texture(7)
@@ -603,8 +628,11 @@ export function renderer(canvas){
   }
   function load(index,image,room=null){
     inside=!!room
+    hall=inHall(room)
     gl.useProgram(main)
     gl.uniform1i(at(main,'inside'),inside)
+    gl.uniform1i(at(main,'hall'),hall)
+    gl.uniform1i(at(main,'castle'),Object.hasOwn(castleRooms,room))
     season=index
     const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights,contacts}=city(season,room)
     actors=cast
@@ -648,6 +676,7 @@ export function renderer(canvas){
     gl.useProgram(shade)
     gl.uniform1i(at(shade,'poses'),6)
     gl.uniform1i(at(shade,'inside'),inside)
+    gl.uniform1i(at(shade,'hall'),hall)
     gl.uniform2fv(at(shade,'shear'),shear)
     gl.enable(gl.DEPTH_TEST)
     if(refresh){
@@ -678,7 +707,7 @@ export function renderer(canvas){
     }
     const {w,h,right,up,depth,target,unit,cx,cy}=view
     const {day,night,dusk,lamps,hour}=sky
-    const shear=inside?windowDirection(sky.shadow):sky.shadow
+    const shear=hall?[sky.shadow[0]*.46,sky.shadow[1]*.52]:inside?windowDirection(sky.shadow):sky.shadow
     const flip=v=>[v[0],-v[1],v[2]]
     function uniforms(pass,mirror=false){
       gl.uniform1i(at(pass,'season'),season)
@@ -703,6 +732,7 @@ export function renderer(canvas){
       gl.uniform1i(at(pass,'mirror'),mirror)
       gl.uniform2fv(at(pass,'shear'),shear)
       gl.uniform1f(at(pass,'cut'),show?.cut??-100)
+      gl.uniform1f(at(pass,'nearCut'),hall?.5-cutDepth(view)/270:0)
       gl.uniform1i(at(pass,'selected'),selected)
       gl.uniform1f(at(pass,'street'),street)
     }
@@ -769,7 +799,8 @@ export function renderer(canvas){
     gl.uniform1i(at(screen,'hasMirror'),hasMirror)
     gl.uniform1f(at(screen,'reflectionScale'),reflectionScale(view))
     gl.uniform2fv(at(screen,'shear'),shear)
-    gl.uniform1f(at(screen,'span'),88)
+    gl.uniform1f(at(screen,'span'),hall?116:88)
+    gl.uniform1i(at(screen,'hall'),hall)
     gl.uniform1i(at(screen,'actorShadow'),8)
     {
       gl.uniform3fv(at(screen,'corner'),target.map((v,i)=>v-right[i]*cx/unit-up[i]*(h-cy)/unit-depth[i]*135))

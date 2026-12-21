@@ -7,7 +7,8 @@ const clamp=x=>Math.max(0,Math.min(x,1))
 const smooth=x=>clamp(x)**2*(3-2*clamp(x))
 const pulse=(t,a,b,r=.45)=>smooth((t-a)/r)*smooth((b-t)/r)
 const wrap=a=>atan2(sin(a),cos(a))
-export const actorBase=1000, pickBase=16
+// Reserve two digits apiece for the interactive prop and its material.
+export const actorBase=10000, pickBase=16
 
 export function place(data,node,parent,x,y,z,yaw=0,pitch=0,roll=0,size=1){
   const i=(node-actorBase)*16,j=(parent-actorBase)*16

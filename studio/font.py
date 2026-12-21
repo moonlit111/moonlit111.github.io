@@ -8,6 +8,9 @@ font = TTFont(sys.argv[1])
 # Fill gaps in the upstream 12px set with original grid drawings.
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 patterns = {
+    '✕': '##.....##/.##...##./..##.##../...###.../....#..../...###.../..##.##../.##...##./##.....##',
+    '輩': '...#...#.../####...####/...#...#.../.###...###./...#...#.../#####.#####/.....#...../..#######../..#..#..#../..#######../###########/.....#.....',
+    '廊': '.....#...../.##########/.#..#....../.#.####.###/.#.#..#.#.#/.#.####.#.#/.#.#..#.##./.#.####.#.#/.#.#.#..#.#/#..#..#.#.#/#..##..##../........#..',
     '蘑': '...#...#.../###########/...#.#.#.../.##########/.#..#...#../.#.###.###./.#.#.#.#.#./.#.#######./.#..#....../.#.#######./#.#.#....#./....######.',
     '‹': '...../...../...#./..#../.#.../#..../.#.../..#../...#.',
     '›': '...../...../.#.../..#../...#./....#/...#./..#../.#...',
@@ -46,7 +49,7 @@ for char, grid in patterns.items():
     for table in font['cmap'].tables:
         if table.isUnicode() and table.format in (4,12):
             table.cmap[code] = name
-sources = [Path('index.html'), *Path('src').glob('*.js')]
+sources = [Path('index.html'), Path('assets/midi/catalog.json'), *Path('src').glob('*.js')]
 chars = set(''.join(f.read_text(encoding='utf-8-sig') for f in sources))
 chars.update(chr(i) for i in range(32, 127))
 missing = [c for c in chars if ord(c) not in font.getBestCmap() and not c.isspace()]

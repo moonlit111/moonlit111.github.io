@@ -7,10 +7,13 @@ import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
 import {installSeason} from './seasons.js'
 import {makeRoom} from './rooms.js'
+import {castleRooms,castleScale} from './castleMap.js'
+import {makeCastle} from './castle.js'
 
 // The avenue runs along +Z. One unit is about one metre.
 export function city(season,room=null,ride=null) {
-  const contacts=room?floorContacts():null
+  const castle=Object.hasOwn(castleRooms,room)
+  const contacts=castle?floorContacts(56,-28,-28):room?floorContacts():null
   let cursor=0,building=0
   const homes=[],lights=[]
   let lid
@@ -18,7 +21,7 @@ export function city(season,room=null,ride=null) {
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
   const {sin,cos,PI}=Math, tau=2*PI
-  const vertices=new Float32Array(ride?640000:room?680000:4300000), smoke=[]
+  const vertices=new Float32Array(ride?640000:castle&&room!=='office'?4600000:room?680000:4300000), smoke=[]
   const ink=0x18152d, wood=0x462641, stone=0x99809a, rim=0xa87369, gold=0xffbb58
   const slate=0x343376, roof=0x5355b3, snow=season===3
   const leafColors=[[0xf08db0,0xffbbcd,0xad4f90],[0x3e986e,0x82c956,0x1b5b65],
@@ -33,9 +36,28 @@ export function city(season,room=null,ride=null) {
     fn()
     ;[ox,oz,c,s]=prev
   }
-  function world(x,y,z){return [(ox+c*x-s*z)*scale,y*scale+dy,(oz+s*x+c*z)*scale]}
+  let bay
+  function world(x,y,z){
+    const u=ox+c*x-s*z,v=oz+s*x+c*z
+    if(bay)return [(bay.x+bay.c*u-bay.s*(v-3.25))*scale,(bay.y+y*bay.size)*scale,
+      (3.25+bay.z+bay.s*u+bay.c*(v-3.25))*scale]
+    return [u*scale,y*scale+dy,v*scale]
+  }
+  // Set the same origin for the masonry, contact map and light fixtures as
+  // the root joint of the furnishings in this part of the hall.
+  function section(x,y,z,yaw,size,draw){
+    bay={x,y,z,c:cos(yaw)*size,s:sin(yaw)*size,size}
+    draw()
+    bay=null
+  }
+  function contact(x,y,z,w,d){
+    if(!bay)return contacts.mark(ox+c*x-s*z,oz+s*x+c*z-3.25,c,s,w,d,y)
+    if(bay.y>1.58)return
+    const [u,h,v]=world(x,y,z),k=bay.size
+    contacts.mark(u/scale,v/scale-3.25,(bay.c*c-bay.s*s)/k,(bay.c*s+bay.s*c)/k,w*k,d*k,h/scale)
+  }
   function light(x,y,z,radius,color=0xff952d,strength=1){
-    const source={position:world(x,y,z),radius:radius*scale,color,strength}
+    const source={position:world(x,y,z),radius:radius*scale*(bay?.size??1),color,strength}
     lights.push(source)
     return source
   }
@@ -47,7 +69,7 @@ export function city(season,room=null,ride=null) {
     for(let i=2;i<p.length;i++){
       for(const q of [points[0],points[i-1],points[i]]){
         vertices[cursor++]=q[0];vertices[cursor++]=q[1];vertices[cursor++]=q[2]
-        vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m+building*100
+        vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m>=actorBase?m:m+building*100
       }
     }
   }
@@ -56,19 +78,19 @@ export function city(season,room=null,ride=null) {
   }
   function box(x,y,z,w,h,d,col,m=0){
     if(contacts && m<actorBase && y>=0 && y<1.58 && y+h>.12 && h>.055)
-      contacts.mark(ox+c*x-s*z,oz+s*x+c*z-3.25,c,s,w,d,y)
+      contact(x,y,z,w,d)
     let l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,t=y+h
     wall(x,y,a,w,h,col,.88,m)
     wall(x,y,b,w,h,col,.7,m)
     face([[r,y,a],[r,y,b],[r,t,b],[r,t,a]],col,1.1,m)
     face([[l,y,a],[l,y,b],[l,t,b],[l,t,a]],col,.64,m)
     face([[l,t,a],[r,t,a],[r,t,b],[l,t,b]],col,1.38,m)
-    if(y>3||m>=1000)face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
+    if(y>3||m>=actorBase)face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
   }
   // Polygonal towers and swept spires, with highlights along the facets.
   function cone(x,y,z,r,h,rt,col,n=10,m=0){
     if(contacts && m<actorBase && y>=0 && y<.21 && h>.12)
-      contacts.mark(ox+c*x-s*z,oz+s*x+c*z-3.25,c,s,1.66*r,1.66*r,y)
+      contact(x,y,z,1.66*r,1.66*r)
     for(let i=0;i<n;i++){
       let a=tau*(i-.5)/n,b=a+tau/n
       const pt=(f,r,dy)=>[x+sin(f)*r,y+dy,z-cos(f)*r]
@@ -421,10 +443,46 @@ export function city(season,room=null,ride=null) {
     if(cursor>vertices.length)throw Error("Ride capacity exceeded")
     return {mesh:vertices.subarray(0,cursor)}
   }
+  // A prop can use all the static building blocks, then become one or two
+  // rigid joints (solid and emissive) around its pivot in room coordinates.
+  function interactive(id,draw){
+    const saved=building
+    building=id
+    draw()
+    building=saved
+  }
+  function articulated(rig,x,y,z,draw,pose){
+    const start=cursor
+    draw()
+    const nodes=[]
+    for(let i=start;i<cursor;i+=7){
+      const m=vertices[i+6]
+      if(m>=actorBase)continue
+      const kind=m%100===2?2:0
+      nodes[kind]??=rig.joint(kind,Math.floor(m/100))
+      const u=vertices[i]/scale,v=vertices[i+2]/scale-3.25
+      if(bay){
+        const k=bay.size**2
+        vertices[i]=(bay.c*(u-bay.x)+bay.s*(v-bay.z))/k-x
+        vertices[i+1]=(vertices[i+1]/scale-bay.y)/bay.size-y
+        vertices[i+2]=(bay.c*(v-bay.z)-bay.s*(u-bay.x))/k-z
+      }else{
+        vertices[i]=u-x
+        vertices[i+1]=vertices[i+1]/scale-y
+        vertices[i+2]=v-z
+      }
+      vertices[i+6]=nodes[kind]
+    }
+    rig.animate((time,sky,weather)=>{
+      const [dx=0,dy=0,dz=0,yaw=0,pitch=0,roll=0,size=1]=pose(time,sky,weather)
+      for(const node of nodes)if(node)rig.put(node,rig.root,x+dx,y+dy,z+dz,yaw,pitch,roll,size)
+    })
+  }
   if(room){
-    scale=4
+    scale=castle?castleScale:4
     oz=3.25
-    const actors=makeRoom(room,{box,cone,arch,wall,local,face,beam,rand,pick,light},scale,oz*scale)
+    const build=castle?makeCastle:makeRoom
+    const actors=build(room,{box,cone,arch,wall,local,face,beam,rand,pick,light,interactive,articulated,section,season},scale,oz*scale)
     if(cursor>vertices.length)throw Error('Room vertex capacity exceeded')
     return {mesh:vertices.subarray(0,cursor),homes,actors,lights,contacts:contacts.data}
   }
@@ -453,7 +511,7 @@ export function city(season,room=null,ride=null) {
     tower(a*15.3,71,0,2.28,15.2,9)
 
   }
-  dial(0,18.3,69,3.35)
+  interactive(9,()=>dial(0,18.3,69,3.35))
   entrance()
   hallTrim({beam,box,wall,face})
 

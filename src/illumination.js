@@ -11,7 +11,7 @@ vec3 worldPosition(){
   return corner+across*q.x+above*q.y+along*texelFetch(sceneDepth,pixel,0).r;
 }
 float movingShadow(vec3 p){
-  vec2 q=(p.xz-vec2(0.,27.)+shear*p.y)/span+.5;
+  vec2 q=(p.xz-vec2(0.,hall?5.3625:27.)+shear*p.y)/span+.5;
   if(any(greaterThan(abs(q-.5),vec2(.495))))return 0.;
   // Fade the edge of a penumbra over one shadow texel.
   vec2 res=vec2(textureSize(actorShadow,0)),f=fract(q*res-.5);
@@ -308,17 +308,18 @@ export function localLights(gl,program,at){
 
 // Bake a soft contact field once per room from the low furniture in the
 // modelling pass. Each footprint uses its actual orientation in the room.
-// The 16 x 16 local square starts at (-6,-5) and covers every cutaway.
-export function floorContacts(){
+export function floorContacts(span=16,left=-6,front=-5){
   const data=new Uint8Array(256*256)
+  const density=256/span
   function mark(x,z,c,s,w,d,y){
     const blur=.17+.43*y
     const radius=.5*Math.hypot(w,d)+blur
-    const startX=Math.max(0,Math.floor((x+6-radius)*16)),endX=Math.min(256,(x+6+radius)*16)
-    const startZ=Math.max(0,Math.floor((z+5-radius)*16)),endZ=Math.min(256,(z+5+radius)*16)
+    x-=left;z-=front
+    const startX=Math.max(0,Math.floor((x-radius)*density)),endX=Math.min(256,(x+radius)*density)
+    const startZ=Math.max(0,Math.floor((z-radius)*density)),endZ=Math.min(256,(z+radius)*density)
     const value=219/(1+1.39*y)
     for(let j=startZ;j<endZ;j++)for(let i=startX;i<endX;i++){
-      const a=(i+.5)/16-6-x,b=(j+.5)/16-5-z
+      const a=(i+.5)/density-x,b=(j+.5)/density-z
       const u=Math.max(0,Math.abs(a*c+b*s)-w*.5)
       const v=Math.max(0,Math.abs(b*c-a*s)-d*.5)
       const fall=Math.max(0,1-(u*u+v*v)/(blur*blur))

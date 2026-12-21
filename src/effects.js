@@ -95,5 +95,29 @@ export function effects(canvas){
       if(s.fx.done())spells.splice(i,1)
     }
   }
-  return {trigger,draw}
+  let meteor=0,clear=false
+  function indoor(dt){
+    if(!meteor&&!spells.length&&!clear)return
+    const {width:w,height:h}=canvas
+    ctx.clearRect(0,0,w,h)
+    clear=!!(meteor||spells.length)
+    ctx.imageSmoothingEnabled=false
+    for(let i=spells.length-1;i>=0;i--){
+      const s=spells[i]
+      s.paint(ctx,dt,s.x*w,s.y*h,Math.min(w,h)/733)
+      if(s.fx.done())spells.splice(i,1)
+    }
+    if(meteor){
+      meteor=Math.max(0,meteor-dt)
+      for(let i=0;i<9;i++)for(let j=0;j<28;j++){
+        const u=(2.6-meteor-i*.153-j*.009)*.98
+        if(u<0||u>1)continue
+        ctx.globalAlpha=(1-j/28)*Math.sin(u*Math.PI)
+        ctx.fillStyle=j?'#ffce74':'#fffde7'
+        ctx.fillRect(Math.round((.85-.66*u+.12*Math.sin(i))*w),Math.round((.07+.41*u+.08*Math.cos(7*i))*h),j?2:4,j?1:3)
+      }
+      ctx.globalAlpha=1
+    }
+  }
+  return {trigger,draw,indoor,wish(){meteor=2.6},reset(){spells.length=0;meteor=0;clear=true}}
 }

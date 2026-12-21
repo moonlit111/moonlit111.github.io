@@ -1,0 +1,94 @@
+const $=id=>document.getElementById(id)
+const version=new URL(import.meta.url).search
+const folder=new URL('../assets/midi/',import.meta.url)
+const normalize=s=>s.normalize('NFKC').toLowerCase().trim()
+export const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
+
+export async function fetchScore({album,number,title}){
+  const file=encodeURIComponent(number+' '+title+'.mid')
+  const response=await fetch(new URL(encodeURIComponent(album)+'/'+file+version,folder))
+  if(!response.ok)throw new Error('乐曲加载失败，请重新选曲')
+  return response.arrayBuffer()
+}
+
+// In shuffle mode, play each item once per pass and let Previous retrace it.
+export function adjacent({track,tracks,history=[]},direction,mode,random=Math.random){
+  if(mode==='shuffle'){
+    if(direction<0 && history.length)return {tracks,track:history.at(-1),history:history.slice(0,-1)}
+    if(direction>0){
+      const played=history.length>=tracks.length-1?[track]:[...history,track]
+      const choices=tracks.filter(t=>!played.includes(t))
+      return {tracks,track:choices[Math.floor(random()*choices.length)]??track,history:played}
+    }
+  }
+  const index=(tracks.indexOf(track)+direction+tracks.length)%tracks.length
+  return {tracks,track:tracks[index]}
+}
+
+// Keep the results of the last selection as the queue. Browsing or cancelling
+// another search should not change the order of the current performance.
+export function songbook(current,select){
+  const dialog=$('songbook'),list=$('song-list'),search=$('song-search'),album=$('song-album')
+  let songs,loading=false
+  function render(){
+    if(!songs)return
+    const query=normalize(search.value)
+    const tracks=songs.filter(t=>(!album.value || t.album===album.value) &&
+      normalize(t.title+' '+t.album).includes(query))
+    $('book-count').textContent=tracks.length+' 首'
+    list.replaceChildren()
+    if(!tracks.length)list.textContent='没有找到匹配的曲目'
+    let group
+    for(const track of tracks){
+      if(track.album!==group){
+        const heading=document.createElement('h3')
+        heading.textContent=group=track.album
+        list.append(heading)
+      }
+      const row=document.createElement('button')
+      if(current()===track)row.setAttribute('aria-current','true')
+      const num=document.createElement('small'),duration=document.createElement('small')
+      num.textContent=track.number
+      duration.textContent=stamp(track.duration)
+      row.append(num,track.title,duration)
+      row.onclick=()=>{
+        dialog.close()
+        select({track,tracks})
+      }
+      list.append(row)
+    }
+    list.scrollTop=0
+  }
+  $('open-scores').onclick=async()=>{
+    dialog.showModal()
+    if(loading)return
+    if(!songs){
+      loading=true
+      list.textContent='正在读取曲库…'
+      try{
+        const res=await fetch(new URL('catalog.json'+version,folder))
+        if(!res.ok)throw new Error()
+        const catalog=await res.json()
+        songs=Object.entries(catalog).flatMap(([name,tracks])=>
+          tracks.map(track=>({...track,album:name})))
+        for(const name of Object.keys(catalog))album.add(new Option(name,name))
+      }catch{
+        list.textContent='曲库加载失败，请关闭后重试'
+        return
+      }finally{loading=false}
+    }
+    render()
+    list.querySelector('[aria-current]')?.scrollIntoView({block:'center'})
+  }
+  search.oninput=album.onchange=render
+  $('book-close').onclick=()=>dialog.close()
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+  dialog.onkeydown=e=>{
+    e.stopPropagation()
+    if(e.key==='Escape'){
+      e.preventDefault()
+      dialog.close()
+    }
+  }
+  window.addEventListener('hashchange',()=>dialog.close())
+}

@@ -2,6 +2,9 @@ import {tournament,match} from './gomoku.js'
 import {mosaic,placement} from './beads.js'
 import {pickBase} from './actors.js'
 import {dimensions} from './rooms.js'
+import {castleNav,castleView} from './castleNav.js'
+import {castleRoute,inHall} from './castleMap.js'
+import {entranceDuration} from './grand.js'
 import {forecast} from './weather.js'
 import {academyClock} from './clock.js'
 import {software} from './software.js'
@@ -85,6 +88,15 @@ const weather=forecast(()=>{dirty=true})
 const clock=academyClock(()=>{dirty=true},()=>{paused=false;updateMotion()})
 $('motion').onclick=()=>{paused=!paused;updateMotion();clock.reset();dirty=true}
 $('labels').onclick=()=>{
+  if(castle.current){
+    const nav=$('castle-actions')
+    nav.hidden=!nav.hidden
+    icons('labels','eye',nav.hidden?'显示入口':'隐藏入口')
+    $('labels').setAttribute('aria-pressed',!nav.hidden)
+    $('recital').hidden=true
+    dirty=true
+    return
+  }
   if(room){
     const hidden=$('room-info').classList.toggle('concealed')
     icons('labels','eye',hidden?'显示简介':'隐藏简介')
@@ -140,33 +152,64 @@ const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,10.4,27]})
 let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
+let castlePan=null,follow=null,lastScore
+function manualCamera(){castlePan=follow=null;arrival=0}
+function hallCamera(now,score){
+  // Both the bow and the dolly use the transport clock, including pauses.
+  if(score<0 && (lastScore===undefined||score<lastScore-.08)){
+    manualCamera()
+    follow=state
+  }
+  lastScore=score
+  if(follow && score!==undefined){
+    const entrance=castleView([-.34,.416,13.75,2.13,0,-2.97,9.5],w,h,base)
+    const keyboard=castleView([-.09,.575,11.75,2.397,.135,-2.271,8.8],w,h,base)
+    state=score< -3.6?cameraPath(follow,entrance,clamp((score+entranceDuration)/2.74,0,1))
+      :cameraPath(entrance,keyboard,clamp((score+3.6)/3.6,0,1))
+    if(score>=0)follow=null
+  }else if(castlePan){
+    const t=paused?1:clamp((now-castlePan.start)/1380,0,1)
+    state=cameraPath(castlePan.from,castlePan.to,t)
+    if(t===1)castlePan=null
+  }else return
+  view=camera(w,h,state.yaw,state.tilt,base*state.zoom,w*.5,h*.5,state.focus)
+  dirty=true
+}
 let street=false,flight=null,homes,hover=0,streetLight=0
 let returnView=defaults(),lastHit=0,hoverRequest=0
 const houseSigns=signs($('houses'),projects,highlight)
+const castle=castleNav(highlight,(color,x,y,wish)=>{
+  if(paused){say('动画已暂停');return}
+  fx.trigger(x,y,color)
+  if(wish)fx.wish()
+  sound.magic(x*2-1)
+},say)
 function highlight(id){
   hoverRequest++
   if(id===hover)return
   hover=id
   if(id && id<pickBase)sound.point(id,id<5?-.22:.22)
-  houseSigns.highlight(id)
+  if(castle.current)castle.highlight(id)
+  else houseSigns.highlight(id)
   world.classList.toggle('point',id>0)
   dirty=true
 }
 function pick(e,mode){
-  if(room || flight || !ready || !view || showStart!==null)return 0
+  if((room&&!castle.current) || flight || !ready || !view || showStart!==null)return 0
   const x=Math.floor(e.clientX*w/world.clientWidth),y=Math.floor(e.clientY*h/world.clientHeight)
   if(gpu && mode==='press')return gpu.capture(x,y)
   if(gpu && mode==='hover'){
     const request=++hoverRequest
     gpu.capture(x,y,id=>{
-      if(request===hoverRequest && !pointers.size && street && !room && !flight && showStart===null)highlight(id)
+      if(request===hoverRequest && !pointers.size && street && (!room||castle.current) && !flight && showStart===null)highlight(id)
     })
     return
   }
   const id=(gpu||cpu).hit(x,y)
-  return (street||id>=pickBase)?id:0
+  return (street||id===9||id>=pickBase)?id:0
 }
 function roomView(){
+  if(castle.current)return castleView(room,w,h,base)
   const portrait=w/h<1.08
   const [width,depth,height]=dimensions[room]
   const span=(width*.82+depth*.58)*4+8
@@ -212,29 +255,48 @@ function changeScene(active,nextRoom){
   stopFlight()
   if(room!==nextRoom){
     highlight(0)
+    manualCamera()
+    if(inHall(room)&&inHall(nextRoom)){
+      room=nextRoom
+      castle.select(room)
+      $('labels').setAttribute('aria-pressed',true)
+      icons('labels','eye','隐藏入口')
+      castlePan={from:state,to:roomView(),start:performance.now()}
+      dirty=true
+      return
+    }
+    lastScore=undefined
     if(!room)streetViewBeforeRoom=street&&!flight?structuredClone(state):streetView(w,h,base)
     if(!street)goToStreet(true)
     flight=null
     document.body.classList.remove('travel')
+    const leavingCastle=castle.current&&!nextRoom&&!active
     room=nextRoom
+    fx.reset()
+    sound.venue(inHall(room)?'hall':room)
     chooseBoard(true)
     document.body.classList.toggle('inside',!!room)
     $('leave').textContent=room?'‹ 回到项目街':'‹ 返回学院'
+    castle.select(room)
     $('houses').hidden=!!room
     $('room-info').classList.remove('concealed')
     $('labels').setAttribute('aria-pressed',true)
-    icons('labels','eye',room?'隐藏简介':'隐藏入口')
+    icons('labels','eye',room&&!castle.current?'隐藏简介':'隐藏入口')
     const anchors=(gpu||cpu).load(season,sky,room)
     if(!room)homes=anchors
     state=room?roomView():structuredClone(streetViewBeforeRoom)
     streetLight=room?0:1
+    if(leavingCastle){
+      goToStreet(false,true)
+      streetLight=0
+    }
     arrival=paused?0:performance.now()
     if(!paused)world.animate([{opacity:.06},{opacity:1}],{duration:420,easing:'ease-out'})
     dirty=true
   }
   goToStreet(active)
 }
-function goToStreet(active){
+function goToStreet(active,instant=false){
   if(active===street)return
   if(active && !flight)returnView=structuredClone(state)
   street=active
@@ -247,7 +309,7 @@ function goToStreet(active){
   icons('labels','eye','隐藏入口')
   const to=active?streetView(w,h,base):returnView
   const duration=active?1420:970
-  const noAnimation=paused || location.hash.startsWith('#projects/')
+  const noAnimation=instant || paused || location.hash.startsWith('#projects/')
   if(noAnimation){
     flight=null
     state=structuredClone(to)
@@ -260,7 +322,8 @@ function goToStreet(active){
 }
 $('leave').onclick=e=>{
   e.preventDefault()
-  if(room)location.hash='projects'
+  if(castle.current)location.hash=room==='hall'?'':'castle'
+  else if(room)location.hash='projects'
   else location.hash=''
 }
 try{
@@ -293,7 +356,7 @@ function resize(preserve=false){
   button.dataset.level=['LO','SD','HD','UHD'][quality]
   button.title='画质 · '+presets[quality]+' · '+w+' × '+h
   button.setAttribute('aria-label',button.title+'，切换至'+presets[(quality+1)%4])
-  if(!preserve && room)state=roomView()
+  if(!preserve && room){manualCamera();state=roomView()}
   else if(!preserve && street){
     if(flight)flight.to=streetView(w,h,base)
     else state=streetView(w,h,base)
@@ -315,7 +378,7 @@ $('quality').onclick=()=>{
   say($('quality').title)
 }
 let dissolve
-function seasonTo(i,show=true){
+function seasonTo(i,show=true,load=true){
   if(show && i===season)return
   if(show && !paused){
     const previous=document.createElement('canvas')
@@ -338,8 +401,10 @@ function seasonTo(i,show=true){
   }
   season=i
   sound.changeSeason(i)
-  const anchors=(gpu||cpu).load(i,sky,room)
-  if(!room)homes=anchors
+  if(load){
+    const anchors=(gpu||cpu).load(i,sky,room)
+    if(!room)homes=anchors
+  }
   seasons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 
   try{localStorage.setItem('moonlit-season',String(i))}catch{}
@@ -348,6 +413,7 @@ function seasonTo(i,show=true){
 seasons.forEach((b,i)=>b.onclick=()=>{if(ready && i!==season)seasonTo(i)})
 function reset(){
   if(flight)return
+  manualCamera()
   state=room?roomView():street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
@@ -356,13 +422,15 @@ $('reset').onclick=reset
 function zoom(factor,from=state.zoom){
   if(flight)return
   dissolve?.remove();dissolve=null
-  state.zoom=clamp(from*factor,room?roomView().zoom*.55:.22,24)
+  manualCamera()
+  state.zoom=clamp(from*factor,inHall(room)?castleView('hall',w,h,base).zoom*.55:room?roomView().zoom*.55:.22,24)
   dirty=true
 }
 $('near').onclick=()=>zoom(1.3)
 $('far').onclick=()=>zoom(1/1.3)
 function move(x,y,pan,from=state.focus){
   if(flight)return
+  manualCamera()
   if(pan){
     if(!view)return
     const unit=state.zoom*base,limits=[60,43,59]
@@ -375,7 +443,8 @@ function move(x,y,pan,from=state.focus){
     })
   }else{
     state.yaw-=x*4.2
-    if(room)state.yaw=clamp(state.yaw,-1.47,-.08)
+    if(castle.current)state.yaw=clamp(state.yaw,-1.38,room==='office'?.04:1.38)
+    else if(room)state.yaw=clamp(state.yaw,-1.47,-.08)
     state.tilt=clamp(state.tilt+y*2.35,room?.15:.055,1.48)
   }
   dirty=true
@@ -431,8 +500,15 @@ world.onpointerup=e=>{
   if(travel<5 && e.button===0 && pointers.has(e.pointerId)){
     // Moving students may leave the pixel between press and release.
     const start=typeof pressed==='function'?pressed():pressed
-    const id=start>=pickBase?start:pick(e)
-    if(id>=pickBase){
+    const id=(start>=pickBase||castle.current&&start)?start:pick(e)
+    if(castle.current){
+      if(id)castle.use(id)
+      else if(!paused){
+        fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
+        sound.magic(e.clientX/world.clientWidth*2-1)
+      }
+    }else if(id===9)location.hash='castle'
+    else if(id>=pickBase){
       if(!paused){
         const scene=gpu||cpu
         scene.greet(id,time)
@@ -464,6 +540,7 @@ window.addEventListener('keydown',e=>{
   if($('panel').open||e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.key==='Escape' && document.body.classList.contains('flying')){stopFlight();return}
   if(showStart!==null)return
+  if(e.key==='Escape' && castle.current && castle.dismiss())return
   if(e.key==='Escape' && street){$('leave').click();return}
   if(flight)return
   switch(e.key){
@@ -534,10 +611,10 @@ function tick(now){
   const light=clock.tick(now,paused)
   const climate=weather(now,light.hour,season,paused)
   if(dirty){
-    const shift=room&&!$('room-info').classList.contains('concealed')
+    const shift=room&&!castle.current&&!$('room-info').classList.contains('concealed')
     const portrait=w/h<1.08
     const cx=w*(shift&&!portrait?.33:.5)
-    const cy=shift?(portrait?h*.398:h*.52):h*.5+base*1.4
+    const cy=castle.current?h*.5:shift?(portrait?h*.398:h*.52):h*.5+base*1.4
     view=camera(w,h,state.yaw-.22*approach,state.tilt,base*state.zoom*(1+.23*approach),cx,cy,state.focus)
     placeLabels()
   }
@@ -554,7 +631,8 @@ function tick(now){
   }
   const local=boards[room]?Math.max(0,time+boardOffset):time
   if(boards[room])describeBoard(local)
-  const scoreTime=sound.frame(room,local,null,streetLight,light,climate,view,paused || $('panel').open)
+  const scoreTime=sound.frame(inHall(room)?'hall':room,local,null,streetLight,light,climate,view,paused || $('panel').open)
+  if(inHall(room))hallCamera(now,light.recital)
   if(room==='piano')light.recital=scoreTime
   const sceneTime=local
   if(cpu && (dirty || now-lastCpu>(room?66:850))){
@@ -564,6 +642,10 @@ function tick(now){
   if(room && dirty)overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
   dirty=false
   gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
+  if(castle.current){
+    fx.indoor(paused?0:dt)
+    return
+  }
   if(room)return
   if(!paused)sound.streetLife((gpu||cpu).walkers,view,streetLight,climate,light)
   const sx=overlay.width/w,sy=overlay.height/h
@@ -583,7 +665,9 @@ if(!gpu){
   say('设备未启用 WebGL 2，已简化光影与人物动画')
 }
 resize()
-seasonTo(season,false)
+// Deep links build their destination in changeScene, without first allocating
+// the entire outdoor city, its shadow buffers and its reflection geometry.
+seasonTo(season,false,!castleRoute(location.hash.slice(1)))
 ready=true
 initPages(changeScene,()=>chooseBoard())
 requestAnimationFrame(tick)

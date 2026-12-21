@@ -1,4 +1,5 @@
 import {glyph} from './icons.js'
+import {castleRoute,castleRooms,castlePath} from './castleMap.js'
 
 const profile='https://github.com/moonlit111'
 export const projects=[
@@ -81,12 +82,13 @@ export function initPages(onScene,onNext){
   const instrument=document.getElementById('instrument')
   let anchor
   function route(){
-    const hash=location.hash.slice(1)
+    const routeHash=location.hash.slice(1),castle=castleRoute(routeHash)
+    const hash=castle?castle.page:routeHash
     const post=posts.find(p=>'blog/'+p.id===hash)
     const street=hash==='projects'||hash.startsWith('projects/')
-    const project=projects.find(p=>'projects/'+p.id===hash)
+    const project=!castle&&projects.find(p=>'projects/'+p.id===hash)
     const section=post?'blog':street?'projects':hash
-    onScene(street,project?.id||null)
+    onScene(!!castle||street,castle?.id||project?.id||null)
     const details=document.querySelector('#room-info')
     details.hidden=!project
     if(project){
@@ -109,7 +111,7 @@ export function initPages(onScene,onNext){
     }
     if(!Object.hasOwn(titles,section) || hash==='projects'){
       panel.close()
-      document.title=street?'项目工坊 · Moonlit111':home
+      document.title=castle?castleRooms[castle.id].name+' · Moonlit111':street?'项目工坊 · Moonlit111':home
       anchor?.focus({preventScroll:true})
       return
     }
@@ -130,12 +132,14 @@ export function initPages(onScene,onNext){
     if(section==='blog')page.innerHTML=post?
       `<article class="prose"><a href="#blog">‹ 返回目录</a><h3>${post.title}</h3><small>${post.tag}</small><p>${post.lead}</p>${post.body}</article><footer>${outside(post.link,profile+'/'+post.source)}<a href="#blog">返回目录</a></footer>`:
       posts.map(p=>`<article><a class="post-link" href="#blog/${p.id}"><small>${p.tag}</small><h3>${p.title}</h3><p>${p.lead}</p>阅读全文 ›</a></article>`).join('')
+    if(castle)for(const a of page.querySelectorAll('a[href^="#blog"]'))a.hash=castlePath(castle.id)+'/'+a.hash.slice(1)
     if(!panel.open){anchor=document.activeElement;panel.showModal()}
     page.scrollTop=0
     page.focus({preventScroll:true})
   }
   function close(){
-    history.replaceState(null,'',location.pathname+location.search+(location.hash.startsWith('#projects/')?'#projects':''))
+    const castle=castleRoute(location.hash.slice(1))
+    history.replaceState(null,'',location.pathname+location.search+(castle?castlePath(castle.id):location.hash.startsWith('#projects/')?'#projects':''))
     route()
   }
   panel.oncancel=e=>{e.preventDefault();close()}

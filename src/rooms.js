@@ -15,15 +15,13 @@ export const dimensions={
 const roles=['beads','piano','deskmate','aegis','sql','pinball','gomoku','harmony']
 // Cutaway rooms are built entirely from geometry in local units. The open
 // sides face +X and -Z. A project may place props anywhere on the work floor.
-export function makeRoom(id,g,scale,offset){
-  const rig=roomRig(scale,offset)
+export function furniture(g,index){
   const {box,cone,arch,wall,local,face,beam,rand,pick}=g
   const {sin,cos,PI}=Math
   const dark=0x291832,oak=0x784132,maple=0xbe7445,edge=0x532c36,gold=0xf5ab46,
         paper=0xffdfa1,milk=0xfff3d9,brass=0xc87b32,blue=0x57ddfb
   const colors=[0xd64b66,0x762e68,0x29837d,0x3058a4,0x26806c,0x963c8c,0xac323d,0xa84841]
   const timber=[0x9d5034,0x67313a,0x7d463c,0x44405d,0x744038,0x4e3059,0x723031,0xbd6f46]
-  const index=roles.indexOf(id)
   const accent=colors[index],trim=timber[index]
   const books=[0x269683,0xb33f4a,0x4768a1,0x9a5aaa,0xb47549,0x638d44,0xd78f32]
   function cylinder(x,y,z,r,h,color,n=12,m=0){
@@ -105,6 +103,17 @@ export function makeRoom(id,g,scale,offset){
     box(x,h,z,w+.14,.13,1.31,maple)
     return h+.13
   }
+  return {dark,oak,maple,edge,gold,paper,milk,brass,blue,accent,trim,books,
+    cylinder,plant,table,stool,shelf,lamp,cabinet}
+}
+
+export function makeRoom(id,g,scale,offset){
+  const rig=roomRig(scale,offset)
+  const {box,cone,arch,wall,local,face,beam,rand,pick}=g
+  const {sin,cos,PI}=Math
+  const index=roles.indexOf(id)
+  const {dark,oak,maple,edge,gold,paper,milk,brass,blue,accent,trim,books,
+    cylinder,plant,table,stool,shelf,lamp,cabinet}=furniture(g,index)
   // Oak planks on a mitred foundation, with brass pins.
   const [width,depth,height]=dimensions[id]
   const midX=width*.5-4.5,midZ=7-depth*.5,right=width-4.5,front=7-depth

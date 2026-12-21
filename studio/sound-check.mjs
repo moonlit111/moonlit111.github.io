@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {readdirSync,readFileSync,statSync} from 'node:fs'
 import {readMidi} from '../src/midi.js'
-import {keyboard,keyPose,score,setPiece,demo} from '../src/keyboard.js'
+import {keyboard,keyPose,score,setPiece,demo,liveScore,scoreTime,stageTime} from '../src/keyboard.js'
+import {adjacent} from '../src/songbook.js'
 import {cues} from '../src/cues.js'
 import {samples} from '../src/samples.js'
 import {desks,orders} from '../src/workshops.js'
@@ -50,6 +51,57 @@ assert.equal(keyPose(.9).pedal,1)
 assert.equal(keyPose(2.4).pedal,0)
 setPiece(demo)
 assert(demo.notes.every(n=>n.up>n.start && n.end>=n.up))
+
+// Exercise the exact assets and filenames the browser will request.
+const library=new URL('../assets/midi/',import.meta.url)
+const albums=JSON.parse(readFileSync(new URL('catalog.json',library),'utf8'))
+let tracksChecked=0
+for(const [album,tracks] of Object.entries(albums)){
+  const folder=new URL(encodeURIComponent(album)+'/',library)
+  const names=tracks.map(t=>t.number+' '+t.title+'.mid')
+  assert.deepEqual(readdirSync(folder).filter(n=>n.endsWith('.mid')).sort(),names)
+  for(const [i,track] of tracks.entries()){
+    assert(!/[（）()]|Piano Echoes|Ver\./i.test(track.title))
+    assert(track.title.includes(' — '))
+    const data=readFileSync(new URL(encodeURIComponent(names[i]),folder))
+    const song=score(readMidi(Uint8Array.from(data).buffer))
+    assert.equal(Math.floor(song.duration),track.duration)
+    assert(song.notes.every(n=>n.start>=0 && n.up>n.start && n.end>=n.up))
+    tracksChecked++
+  }
+}
+assert(tracksChecked>0)
+const tracks=Object.values(albums).flat()
+let queue={track:tracks[0],tracks}
+assert.equal(adjacent(queue,-1,'order').track,tracks.at(-1))
+const heard=new Set([queue.track])
+while(heard.size<tracks.length){
+  const next=adjacent(queue,1,'shuffle',()=>.4)
+  assert(!heard.has(next.track))
+  assert.equal(adjacent(next,-1,'shuffle').track,queue.track)
+  heard.add(next.track)
+  queue=next
+}
+
+const original=structuredClone(demo.notes)
+const live=liveScore(demo,()=>.5)
+assert.deepEqual(demo.notes,original)
+assert.equal(live.slips.length,1)
+assert.equal(live.notes.length,original.length+1)
+setPiece(live)
+const slip=live.slips[0]
+const wrong=live.notes.find(n=>n.start===slip.start)
+const corrected=original.find(n=>n.start===slip.at)
+assert.equal(Math.abs(wrong.key-corrected.key),1)
+assert.equal(keyPose(slip.start+.08).depth[wrong.key-21],1)
+assert(keyPose(slip.start+.8).scratch>0)
+assert(keyPose(slip.start+.8).depth.every(n=>n===0))
+assert.equal(scoreTime(slip.start+.8),slip.at)
+assert.equal(keyPose(stageTime(slip.at+.08)).depth[corrected.key-21],1)
+for(let t=0;t<demo.duration;t+=.13)assert(Math.abs(scoreTime(stageTime(t))-t)<1e-8)
+setPiece(demo)
+assert.equal(keyPose(slip.start+.8).scratch,0)
+console.log('Checked',tracksChecked,'built-in scores, shuffle history and live piano recovery.')
 
 function count(scene,end,step){
   const sounds={}

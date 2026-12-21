@@ -234,14 +234,14 @@ export function mixer(ctx,report){
     voices.clear()
     pedals=gain(bus.piano,1)
   }
-  function note(n,when,elapsed){
+  function note(n,when,elapsed,speed=1){
     // Defer distant notes if the longer background queue fills the voice pool.
     if(voices.size>=96)return false
     if(!on || !banks.piano)return
     const base=pianoRoots.reduce((a,b)=>Math.abs(n.key-a)<=Math.abs(n.key-b)?a:b)
     const [offset,length]=samples.piano['p'+base]
     const rate=2**((n.key-base)/12)
-    const duration=Math.min(length/rate,n.end-n.start+.33)-elapsed
+    const duration=Math.min(length/rate,(n.end-n.start)/speed+.33)-elapsed
     if(duration<=.02)return
     const src=ctx.createBufferSource()
     src.buffer=banks.piano;src.playbackRate.value=rate

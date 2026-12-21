@@ -1,17 +1,19 @@
 import {actorBase} from './actors.js'
 import {city} from './model.js'
+import {inHall,cutDepth} from './castleMap.js'
 
 // A small orthographic z-buffer for browsers with hardware graphics disabled.
 // Reuse the mesh for navigation and refresh slow daylight changes at low cost.
 export function software(canvas){
   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
-  let mesh,background,season,ids,zBuffer,lid,inside,actors
+  let mesh,background,season,ids,zBuffer,lid,inside,actors,hall
   function load(index,image,room=null){
     const cityData=city(index,room)
     mesh=cityData.mesh
     actors=cityData.actors
     lid=cityData.lid
     inside=!!room
+    hall=inHall(room)
     background=image
     season=index
     return cityData.homes
@@ -39,6 +41,7 @@ export function software(canvas){
     const u=new Float32Array(3),v=new Float32Array(3),d=new Float32Array(3)
     if(lid)mesh.set(show?.roof||lid.rest,lid.start)
     const dim=inside?1:1-light.night*.45-weather[0]*.12
+    const near=hall?-cutDepth(view):-Infinity
     for(const m of show?.ride?[mesh,show.ride]:[mesh])for(let i=0;i<m.length;i+=21){
       const joint=m[i+6]>=actorBase?(m[i+6]-actorBase)*16:-1
       const k=joint>=0?48:m[i+6]%100
@@ -74,9 +77,9 @@ export function software(canvas){
         if(f<0||g<0||f+g>1)continue
         const z=d[0]+f*(d[1]-d[0])+g*(d[2]-d[0])
         const id=x+y*w
-        if(z<zBuffer[id]){
+        if(z>=near && z<zBuffer[id]){
           pixels[id]=rgb
-          ids[id]=joint>=0?poses[joint+12]:Math.floor(m[i+6]/100)
+          ids[id]=joint>=0?poses[joint+12]:!inside&&k===42?9:Math.floor(m[i+6]/100)
           zBuffer[id]=z
         }
       }

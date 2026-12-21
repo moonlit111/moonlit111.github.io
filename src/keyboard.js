@@ -48,7 +48,8 @@ function study(){
     [50,53,57,53,74,72,69,65],[43,50,47,50,67,71,74,71],
     [48,55,52,55,72,67,64,62],[48,52,55,52,60,64,67,72]
   ]
-  phrase.forEach((bar,i)=>{
+  // Give the short study three passes so one slip does not recur every 20 s.
+  phrase.concat(phrase,phrase).forEach((bar,i)=>{
     for(let j=0;j<4;j++)for(const right of [0,1]){
       const start=(i*4+j)*.319+right*.009
       notes.push({key:bar[j+4*right],start,up:start+.208,end:(i+1)*1.276-.02,
@@ -60,6 +61,54 @@ function study(){
 export const demo=study()
 export let piece=demo
 export function setPiece(next){piece=next}
+
+// Keep the original notes intact. Insert a short hesitation before a chord,
+// then play that chord in full. Keys, hands and audio use the same timeline.
+const hesitation=1.65
+export function liveScore(original,random=Math.random){
+  if(original.duration<8)return original
+  const slips=[],notes=[]
+  let due=Math.min(original.duration*(.38+random()*.29),18+random()*24),delay=0,phrase=0
+  for(const [i,n] of original.notes.entries()){
+    if(i && n.start>=due && n.start<original.duration-3 && n.start-original.notes[i-1].start>.075){
+      const direction=random()<.5?1:-1
+      const chord=original.notes.slice(i,after(original.notes,n.start+.07))
+      const key=[n.key+direction,n.key-direction].find(k=>k>=21 && k<=108 && !chord.some(m=>m.key===k))
+      if(key!==undefined){
+        const start=n.start+delay
+        // Release held keys and the damper while the player looks up.
+        for(let j=phrase;j<notes.length;j++){
+          notes[j].up=Math.min(notes[j].up,start)
+          notes[j].end=Math.min(notes[j].end,start+.17)
+        }
+        slips.push({start,at:n.start})
+        notes.push({start,key,velocity:Math.min(.78,n.velocity+.08),up:start+.14,end:start+.17})
+        phrase=notes.length
+        delay+=hesitation
+        due=n.start+80+random()*65
+      }
+    }
+    notes.push({...n,start:n.start+delay,up:n.up+delay,end:n.end+delay})
+  }
+  if(!slips.length)return original
+  return {...score(notes,original.loop),slips,duration:original.duration+delay}
+}
+
+// Transport controls always address the unmodified score, even mid-gesture.
+export function scoreTime(t){
+  if(!piece.slips)return t
+  const slip=piece.slips[after(piece.slips,t)-1]
+  return slip?slip.at+Math.max(0,t-slip.start-hesitation):t
+}
+export function stageTime(t){
+  if(!piece.slips)return t
+  return t+piece.slips.filter(s=>s.at<t).length*hesitation
+}
+export function stumble(t){
+  if(!piece.slips)return 0
+  const slip=piece.slips[after(piece.slips,t)-1]
+  return slip && t<slip.start+hesitation?(t-slip.start)/hesitation:0
+}
 
 const ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u)
 export function keyPose(t){
@@ -86,5 +135,5 @@ export function keyPose(t){
   // Keep the wrists apart when both parts meet around middle C.
   const gap=Math.max(0,.27-(hands[1][0]-hands[0][0]))*.5
   hands[0][0]-=gap;hands[1][0]+=gap
-  return {depth,hands,pedal}
+  return {depth,hands,pedal,scratch:stumble(t)}
 }

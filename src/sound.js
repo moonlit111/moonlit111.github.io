@@ -192,13 +192,14 @@ export function soundscape(report,redraw,resume){
       previous=here==='flight'?-.01:undefined
       feet=[];info()
     }
-    const position=piano.frame(here==='piano',still,mix)
+    const position=piano.frame(here==='piano'||here==='hall',still,mix)
+    if(here==='hall')light.recital=position
     if(mix?.enabled){
-      mix.environment({room:here==='flight'?null:room,show:show!==null,light,weather,street,season,view,still})
+      mix.environment({room:here==='flight'?null:piano.performing?'piano':room,show:show!==null,light,weather,street,season,view,still})
       if(!still && here && here!=='piano' && previous!==undefined)cues(here,previous,local,mix.play,mix.chime)
       previous=local
     }
     return position??t
   }
-  return {changeSeason,greet,magic,point,frame,streetLife}
+  return {changeSeason,greet,magic,point,frame,streetLife,venue:piano.venue}
 }

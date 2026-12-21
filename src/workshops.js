@@ -31,7 +31,7 @@ export function pianoKeys(g,rig,accent){
   box(0,.485,0,.114,.11,.08,gold,pendulum)
   rig.animate((t,sky)=>{
     const scoreTime=sky?.recital??t
-    const beat=scoreTime/.319,{depth,hands,pedal:hold}=keyPose(scoreTime)
+    const beat=scoreTime/.319,{depth,hands,pedal:hold,scratch}=keyPose(scoreTime)
     keys.forEach((m,i)=>{
       const {x,black}=keyboard[i]
       put(m,frame,x,black?1.74:1.61,-.134,0,-depth[i]*(black?.146:.095))
@@ -47,7 +47,7 @@ export function pianoKeys(g,rig,accent){
     const reading=direction===0?glance:0
     const focus=hands[direction===1?0:1][0]*glance
     const stretch=Math.min(1,(hands[1][0]-hands[0][0])*.42)
-    play(t,hands,{pedal,sway:-.082*sin(phrase)-.199*(hands[0][0]+hands[1][0])-.103*focus,
+    play(t,hands,{pedal,scratch,sway:-.082*sin(phrase)-.199*(hands[0][0]+hands[1][0])-.103*focus,
       lean:.147+.077*down+.065*cos(phrase)+.093*stretch-.143*reading,
       tilt:.091*sin(phrase)-.06*focus,nod:-.233+.082*cos(t*1.7)+.32*reading,
       look:-.234*focus-.061*hands[1][0],rise:.062*reading+.036*down})
