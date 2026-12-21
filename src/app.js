@@ -5,7 +5,8 @@ import {academyClock} from './clock.js'
 import {software} from './software.js'
 import {launch} from './flight.js'
 import {renderer,camera} from './render.js'
-import {effects,music} from './effects.js'
+import {effects} from './effects.js'
+import {soundscape} from './sound.js'
 import {paintIcons,glyph} from './icons.js'
 import {initPages,projects} from './pages.js'
 import {streetView,cameraPath,passage,signs} from './street.js'
@@ -28,12 +29,6 @@ function say(text){
   clearTimeout(messageTimer)
   messageTimer=setTimeout(()=>$('message').textContent='',2400)
 }
-const sound=music()
-$('music').onclick=()=>{
-  const playing=sound.toggle(()=>season)
-  icons('music',playing?'notes':'silent',playing?'关闭音乐':'开启音乐')
-  $('music').setAttribute('aria-pressed',playing)
-}
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches
 function updateMotion(){
   icons('motion',paused?'play':'pause',paused?'播放动画':'暂停动画')
@@ -41,6 +36,7 @@ function updateMotion(){
 }
 updateMotion()
 let dirty=true
+const sound=soundscape(say,()=>{dirty=true},()=>{paused=false;updateMotion();clock.reset();dirty=true})
 const weather=forecast(()=>{dirty=true})
 const clock=academyClock(()=>{dirty=true},()=>{paused=false;updateMotion()})
 $('motion').onclick=()=>{paused=!paused;updateMotion();clock.reset();dirty=true}
@@ -253,6 +249,7 @@ function seasonTo(i,show=true){
     }
   }
   season=i
+  sound.changeSeason(i)
   const anchors=(gpu||cpu).load(i,sky,room)
   if(!room)homes=anchors
   seasons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
@@ -347,10 +344,14 @@ world.onpointerup=e=>{
       if(!paused){
         const scene=gpu||cpu
         scene.greet(id,time)
+        sound.greet(id-pickBase,e.clientX/world.clientWidth*2-1)
         dirty=true
       }else say('动画已暂停，播放后可打招呼')
     }else if(id)location.hash='projects/'+projects[id-1].id
-    else if(!paused && !street)fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
+    else if(!paused && !street){
+      fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
+      sound.magic(e.clientX/world.clientWidth*2-1)
+    }
   }
   pointers.delete(e.pointerId)
 }
@@ -440,7 +441,9 @@ function tick(now){
   }
   if(showStart!==null){
     const normal=room?camera(w,h,-.236,.54,base,w*.5,h*.5,defaults().focus):view
-    const show=launch((now-showStart)/1000,normal,(gpu||cpu).lid,$('flight'))
+    const elapsed=(now-showStart)/1000
+    sound.frame(room,time,elapsed,streetLight,light,climate,normal,paused)
+    const show=launch(elapsed,normal,(gpu||cpu).lid,$('flight'))
     cpu?.draw(show.view,light,climate,show,time)
     gpu?.draw(show.view,time,0,0,light,climate,show)
     overlay.getContext('2d').clearRect(0,0,overlay.width,overlay.height)
@@ -449,7 +452,8 @@ function tick(now){
   }
   // A direct link still shows an in-progress game or pattern when the
   // visitor prefers reduced motion. All passes use the same local time.
-  const sceneTime=time+(room==='gomoku'?26.28:room==='beads'?60.17:0)
+  const local=time+(room==='gomoku'?26.28:room==='beads'?60.17:0)
+  const sceneTime=sound.frame(room,local,null,streetLight,light,climate,view,paused || $('panel').open)
   if(cpu && (dirty || now-lastCpu>(room?66:850))){
     cpu.draw(view,light,climate,null,sceneTime)
     lastCpu=now
@@ -458,6 +462,7 @@ function tick(now){
   dirty=false
   gpu?.draw(view,sceneTime,streetLight,hover,light,climate)
   if(room)return
+  if(!paused)sound.streetLife((gpu||cpu).walkers,view,streetLight,climate,light)
   const sx=overlay.width/w,sy=overlay.height/h
   const effectsView={...view,w:overlay.width,h:overlay.height,unit:view.unit*sy,project(...p){
     const [x,y]=view.project(...p)

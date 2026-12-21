@@ -201,6 +201,7 @@ export function cast(season,g){
   const people=coats.map((_,i)=>character(i,season,g,()=>actorBase+owners.push(i)-1))
   const data=new Float32Array(owners.length*16)
   for(let j=0;j<owners.length;j++)data[j*16+12]=pickBase+owners[j]
+  const walkers=people.map(()=>({}))
   const greetings=new Float32Array(people.length).fill(-100)
   const delay=new Float32Array(people.length)
   // Settle into a greeting, then ease back onto the shared timetable.
@@ -223,7 +224,13 @@ export function cast(season,g){
       const {x,y,z,yaw,lean,skate,fly,rest,pos,speed:walking}=route(i,localTime,season)
       const speed=walking*(mobile?1:1-pulse(elapsed,0,3,.29))
       const u=t+i*1.93
-      const step=sin(u*(skate?2.9:i<2?4.9:5.4))
+      const phase=u*(skate?2.9:i<2?4.9:5.4)
+      const step=sin(phase)
+      const walker=walkers[i]
+      walker.x=x;walker.y=y;walker.z=z
+      walker.stride=Math.floor(phase/PI+.5)
+      walker.speed=speed;walker.skate=skate
+      walker.meeting=i<2 && pos*rest>.55 && !fly && elapsed>3
       const stride=speed*step,breath=sin(u*2.17)
       const greet=pulse(elapsed,0,3,.4)
       const coat=rain*Number(!fly&&!skate)
@@ -282,5 +289,5 @@ export function cast(season,g){
     })
     return data
   }
-  return {data,update,greet,people}
+  return {data,update,greet,people,walkers}
 }

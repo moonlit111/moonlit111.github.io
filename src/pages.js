@@ -78,6 +78,7 @@ export function initPages(onScene){
   const panel=document.querySelector('#panel'),page=document.querySelector('#page'),heading=document.querySelector('#heading')
   const home=document.title
   const titles={about:['关于我','hat'],projects:['项目工坊','flask'],blog:['博客书阁','book']}
+  const instrument=document.getElementById('instrument')
   let anchor
   function route(){
     const hash=location.hash.slice(1)
@@ -92,6 +93,10 @@ export function initPages(onScene){
       panel.close()
       document.title=project.name+' · Moonlit111'
       details.innerHTML=projectList(0,[project])
+      if(project.id==='piano'){
+        details.prepend(instrument)
+        instrument.hidden=false
+      }
       details.scrollTop=0
       return
     }

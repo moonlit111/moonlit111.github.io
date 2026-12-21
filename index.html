@@ -23,7 +23,10 @@
         <div><h1>Moonlit111</h1><span>月光魔法学院</span></div>
       </a>
       <div class="tools">
-        <button id="music" class="frame" data-icon="silent" title="开启音乐" aria-label="开启音乐" aria-pressed="false"></button>
+        <div id="audio-tools" class="frame">
+          <button id="music" data-icon="silent" title="开启声音" aria-label="开启声音" aria-pressed="false"></button>
+          <button id="mix-open" title="调整音量" aria-label="调整音量" aria-controls="mixer" aria-expanded="false"><i></i></button>
+        </div>
         <button id="motion" class="frame" data-icon="pause" title="暂停动画" aria-label="暂停动画"></button>
         <button id="quality" class="frame" data-icon="grid" data-level="HD" title="画质 · 高清" aria-label="切换画质"></button>
         <a class="frame github" href="https://github.com/moonlit111" target="_blank" rel="noopener" aria-label="GitHub 个人主页">
@@ -31,6 +34,14 @@
           <span>GitHub</span>
         </a>
       </div>
+      <section id="mixer" class="frame" aria-label="音量" hidden>
+        <div class="clock-row">声音设置<button id="mix-close" data-icon="close" aria-label="关闭声音设置"></button></div>
+        <label>背景音乐<input type="range" min="0" max="100" value="55" data-bus="music"><span></span></label>
+        <label>环境人声<input type="range" min="0" max="100" value="72" data-bus="ambient"><span></span></label>
+        <label>动作音效<input type="range" min="0" max="100" value="78" data-bus="effects"><span></span></label>
+        <label>钢琴音量<input type="range" min="0" max="100" value="82" data-bus="piano"><span></span></label>
+        <small id="now-playing"></small>
+      </section>
     </header>
     <nav id="sites" aria-label="探索学院">
       <a class="frame marker" data-icon="flask" href="#projects">项目工坊</a>
@@ -42,6 +53,20 @@
       <a href="#projects/list" class="frame">项目列表</a>
     </div>
     <nav id="houses" aria-label="项目街的房子" hidden></nav>
+    <section id="instrument" aria-label="钢琴演奏" hidden>
+      <input id="midi" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
+      <div class="score-tools">
+        <button id="choose-midi">选择 MIDI</button>
+        <button id="piano-play">暂停</button>
+        <button id="restore" hidden>示范曲</button>
+      </div>
+      <div id="score-name">示范曲</div>
+      <div class="score-tools">
+        <input id="seek" type="range" min="0" max="1" step=".01" value="0" aria-label="演奏进度">
+        <small id="elapsed"></small>
+      </div>
+      <small id="midi-notice" role="status">可拖入 .mid 文件，仅在本机播放</small>
+    </section>
     <aside id="room-info" hidden aria-live="polite"></aside>
     <div id="seasons" class="frame" role="group" aria-label="选择季节">
       <button data-icon="spring" aria-label="春季">春</button>

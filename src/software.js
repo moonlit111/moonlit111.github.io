@@ -83,5 +83,5 @@ export function software(canvas){
       ctx.fillRect(0,0,w,h)
     }
   }
-  return {load,resize,draw,greet:(id,t)=>actors?.greet?.(id,t),get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
+  return {load,resize,draw,greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid},hit:(x,y)=>ids?.[x+y*canvas.width]||0}
 }

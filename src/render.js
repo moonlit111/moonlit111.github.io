@@ -732,5 +732,5 @@ export function renderer(canvas){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
     return rgba[0]
   }
-  return {limit,resize,load,draw,pivot,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get lid(){return lid}}
+  return {limit,resize,load,draw,pivot,hit,get settling(){return scaleX<1},greet:(id,t)=>actors?.greet?.(id,t),get walkers(){return actors?.walkers},get lid(){return lid}}
 }

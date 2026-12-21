@@ -1,3 +1,4 @@
+import {keyboard,keyPose} from './keyboard.js'
 import {arc,clamp,mix,resident,smooth} from './residents.js'
 
 const {PI,sin,cos}=Math
@@ -8,13 +9,10 @@ export function pianoKeys(g,rig,accent){
   const {box,wall}=g,{joint,put}=rig
   const frame=rig.frame(.7,4.76,-.07)
   const play=resident(g,rig,frame,[0,-1.92,PI,1],accent,1)
-  const notes=[[19,21,23,21,18,20,22,20,16,19,21,19,17,20,22,19],
-               [28,30,32,31,29,30,28,26,27,29,31,33,32,30,29,28]]
-  const keyX=i=>(i-25.5)*.094
-  const keys=Array.from({length:52},(_,i)=>{
-    const x=keyX(i),m=joint()
-    box(0,0,-.366,.089,.129,.73,paper,m)
-    if(![1,4].includes(i%7) && i<51)box(x+.048,1.74,-.32,.059,.128,.42,0x1b1129)
+  const keys=keyboard.map(({black})=>{
+    const m=joint()
+    if(black)box(0,0,-.196,.059,.128,.42,0x1b1129,m)
+    else box(0,0,-.366,.089,.129,.73,paper,m)
     return m
   })
   // A floor hinge under the right shoe operates the sustain pedal.
@@ -31,22 +29,16 @@ export function pianoKeys(g,rig,accent){
   box(0,0,0,.033,.704,.056,ink,pendulum)
   box(0,.485,0,.114,.11,.08,gold,pendulum)
   rig.animate(t=>{
-    const beat=t/.319,n=Math.floor(beat)%16,u=beat%1
-    const down=pulse(u)
+    const beat=t/.319,{depth,hands,pedal:hold}=keyPose(t)
     keys.forEach((m,i)=>{
-      const pressed=notes.some(line=>line[n]===i)
-      put(m,frame,keyX(i),1.61,-.134,0,pressed?-.095*down:0)
+      const {x,black}=keyboard[i]
+      put(m,frame,x,black?1.74:1.61,-.134,0,-depth[i]*(black?.146:.095))
     })
-    const hands=notes.map((line,i)=>{
-      const next=(n+1)%16
-      const x=mix(keyX(line[n]),keyX(line[next]),smooth((u-.61)/.39))
-      return [x,1.845-.079*down+.049*sin(PI*smooth((u-.55)/.45)),-.727-i*.023]
-    })
-    const hold=smooth((beat%4)/.46)*(1-smooth((beat%4-3.17)/.71))
     const pedal=.245-.205*hold
+    const down=Math.max(...depth)
     put(damper,frame,.2,.042,-.709,0,pedal)
     const phrase=beat*PI/4
-    play(t,hands,{pedal,sway:-.161*sin(phrase),lean:.171+.073*down+.097*cos(phrase),
+    play(t,hands,{pedal,sway:-.113*sin(phrase)-.21*(hands[0][0]+hands[1][0]),lean:.171+.073*down+.097*cos(phrase),
       tilt:.104*sin(phrase),nod:-.144+.21*cos(t*1.7),look:-hands[1][0]*.31})
     put(pendulum,frame,1.13,3.736,.116,0,0,.48*cos(beat*PI*.5))
   })

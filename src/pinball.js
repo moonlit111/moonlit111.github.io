@@ -16,7 +16,7 @@ const angle=v=>-.46+v*1.04
 const rate=180
 // Bake short games at a fixed timestep. Seeking, pausing and rendering on
 // slower devices all sample the same contacts, button presses and scores.
-export function simulateBall(speed){
+export function simulateBall(speed,contact){
   let x=1.386,z=-1.81,vx=0,vz=speed,score=0,flips=0
   const hits=[-1,-1,-1],pressed=[-1,-1],struck=[-1,-1],frames=[]
   for(let n=0;n<rate*20;n++){
@@ -36,13 +36,14 @@ export function simulateBall(speed){
       vx-=(1+restitution)*v*nx;vz-=(1+restitution)*v*nz
       return true
     }
-    for(const [a,b,c,d] of rails)bounce(a,b,c,d,.041,.86)
+    for(const [a,b,c,d] of rails)if(bounce(a,b,c,d,.041,.86))contact?.(t,'rail',x)
     bumpers.forEach(([a,b],i)=>{
       if(bounce(a,b,a,b,.316,.94) && t-hits[i]>.14){
         const k=2.84/hypot(x-a,z-b)
         vx+=k*(x-a);vz+=k*(z-b)
         score+=[100,150,250][i]
         hits[i]=t
+        contact?.(t,'bumper',x,i)
       }
     })
     const paddles=sides.map((e,i)=>{
@@ -54,6 +55,7 @@ export function simulateBall(speed){
       if(bounce(px,hinge,px-e*blade*cos(a),hinge+blade*sin(a),.081,.72,omega) && omega && struck[i]!==pressed[i]){
         struck[i]=pressed[i]
         score+=25;flips++
+        contact?.(t,'flipper',x)
       }
       return v
     })
@@ -65,6 +67,22 @@ export function simulateBall(speed){
   return frames
 }
 
+
+let replay
+export function pinGames(){
+  if(replay)return replay
+  const contacts=[]
+  let duration=0
+  const games=[5.52,6.26,6.72].map(speed=>{
+    const log=(time,type,x,i=0)=>contacts.push({time:time+duration,type,x,i})
+    log(0,'launch',1.386)
+    const game=simulateBall(speed,log)
+    log(game.length/rate,'drain',game.at(-1).x)
+    duration+=game.length/rate+1
+    return game
+  })
+  return replay={games,duration,contacts}
+}
 
 const navy=0x211c42,gold=0xffac37,cyan=0x47eaf9,rose=0xff4160,cream=0xffefbf
 
@@ -164,8 +182,7 @@ export function pinball(g,rig,table,cylinder){
     cone(0,-ballRadius*cos(a),0,ballRadius*sin(a),ballRadius*(cos(a)-cos(b)),ballRadius*sin(b),
       [navy,0x4573b1,0x77c8ea,0xe2fcff,0xffffff,cream][i],12,ball)
   }
-  const games=[5.52,6.26,6.72].map(simulateBall)
-  const duration=games.reduce((t,g)=>t+g.length/rate+1,0)
+  const {games,duration}=pinGames()
   rig.animate(t=>{
     let time=t%duration,round=0,points=0
     while(time>=games[round].length/rate+1){
