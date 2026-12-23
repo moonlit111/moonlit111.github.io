@@ -213,6 +213,7 @@ function hallCamera(now,score){
     manualCamera()
     follow=state
   }
+  if(score===undefined)follow=null
   lastScore=score
   if(follow && score!==undefined){
     const entrance=castleView([-.34,.416,13.75,2.43,-.68,-3.22,9.5],w,h,base)
@@ -226,6 +227,10 @@ function hallCamera(now,score){
       state=score< -16?cameraPath(follow,balcony,clamp((score+20)/4,0,1)):
         score< -8?cameraPath(balcony,stairs,(score+16)/8):
         cameraPath(stairs,band,clamp((score+8)/8,0,1))
+      if(score>=115){
+        const wide=castleView([.06,.53,31,3,0,-2.5,23],w,h,base)
+        state=cameraPath(band,wide,clamp((score-115)/4,0,1))
+      }
     }else if(lead<0)state=lead< -3.6?cameraPath(follow,entrance,clamp((lead+entranceDuration)/2.74,0,1))
       :cameraPath(entrance,cue.join?bench:keyboard,clamp((lead+3.6)/3.6,0,1))
     else if(cue.change){
@@ -235,7 +240,7 @@ function hallCamera(now,score){
       state=age<1?cameraPath(start,bench,age):age<3?cameraPath(bench,aisle,(age-1)/2):
         cameraPath(aisle,piece.duet?bench:keyboard,clamp((age-5)/3.6,0,1))
     }else state=keyboard
-    if(score>=0)follow=null
+    if(score>=0&&(!piece.motion||score>=piece.duration))follow=null
   }else if(castlePan){
     const t=paused?1:clamp((now-castlePan.start)/1380,0,1)
     state=cameraPath(castlePan.from,castlePan.to,t)

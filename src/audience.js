@@ -29,6 +29,36 @@ function faceStage(x,z,yaw=0){
   return atan2(sin(angle),cos(angle))
 }
 
+function ovation(sky,seed,pose,hands,upper=false){
+  const t=sky.recital
+  const contacts=piece.motion?.claps
+  if(!contacts?.length||!(t>=118.8&&t<169))return
+  const variation=sin(seed*13.47)
+  const stand=smooth((t-119-.18*variation)/1.12)*smooth((169-t)/1.35)
+  const lift=smooth((t-contacts[0]+.85)/.63)*smooth((contacts.at(-1)+.85-t)/.66)
+  const twist=pose.twist||0,c=cos(twist),s=sin(twist)
+  let distance=Infinity
+  if(lift)for(const at of contacts)distance=Math.min(distance,Math.abs(t-at-.012*variation))
+  const open=smooth((distance-.023)/.164)
+  const hit=lift*(1-open)
+  if(!upper){
+    pose.stand=stand
+    pose.rise=mix(pose.rise,.35+.027*hit,stand)
+  }
+  pose.lean=mix(pose.lean,.034+.04*hit,stand)
+  pose.nod-=hit*.07
+  pose.clap=lift
+  hands.forEach((hand,i)=>{
+    const side=i?1:-1
+    const x=side*mix(.44,.087+open*(.38+.035*variation),lift)
+    const y=(upper?1.09:1.42)+lift*(.74+.044*variation+.08*open+side*.025)
+    const z=mix(-.19,-.7+.065*open,lift)
+    hand[0]=mix(hand[0],x*c-z*s,stand)
+    hand[1]=mix(hand[1],y,stand)+.37*sin(Math.PI*stand)
+    hand[2]=mix(hand[2],x*s+z*c,stand)
+  })
+}
+
 export function listen(sky,x,z,yaw,pose,hands){
   const attention=smooth((gathering(sky)-.2-Math.abs(sin(x+z))*1.13)/1.21)
   if(!attention)return
@@ -47,6 +77,7 @@ export function listen(sky,x,z,yaw,pose,hands){
     hand[1]=mix(hand[1],1.372,weight)
     hand[2]=mix(hand[2],x*sin(twist)+z*cos(twist),weight)
   })
+  ovation(sky,x+z,pose,hands)
 }
 
 const arrival=(sky,index)=>piece.motion&&index<11&&Number.isFinite(sky?.recital)
@@ -87,8 +118,10 @@ export function balcony(g,rig,cast){
       rig.put(node,rig.root,x,y+(1-appear)*1.22,z+.24*(1-lean),0,0,0,size*appear)
       const hands=[-1,1].map(s=>[s*(.343+.037*sin(i)),mix(1.07,(9.831-y)/size+.132,lean)+.331*sin(Math.PI*lean),
         mix(-.24,(10.632-z)/size-.049,lean)])
-      pose(t,hands,{lean:lean*(.433+.045*sin(i)+.016*breath),look:target*lean,
-        nod:pitch*lean+.03*breath,tilt:.041*sin(t*.71+i),sway:.018*breath})
+      const posture={lean:lean*(.433+.045*sin(i)+.016*breath),look:target*lean,
+        nod:pitch*lean+.03*breath,tilt:.041*sin(t*.71+i),sway:.018*breath}
+      ovation(sky,i,posture,hands,true)
+      pose(t,hands,posture)
     })
   })
 }

@@ -80,13 +80,26 @@ const reviews=new Set(),lines=new Set()
 let tracksChecked=0,cuesChecked=0
 for(const [album,tracks] of Object.entries(albums)){
   const folder=new URL(encodeURIComponent(album)+'/',library)
-  const names=tracks.map(t=>t.number+' '+t.title+'.mid')
+  const names=tracks.filter(t=>!t.recording).map(t=>t.number+' '+t.title+'.mid')
   assert.deepEqual(readdirSync(folder).filter(n=>n.endsWith('.mid')).sort(),names)
-  for(const [i,track] of tracks.entries()){
+  for(const track of tracks){
     assert(!/[（）()]|Piano Echoes|Ver\./i.test(track.title))
     assert(track.title.includes(' — '))
-    const data=readFileSync(new URL(encodeURIComponent(names[i]),folder))
-    const song=score(readMidi(Uint8Array.from(data).buffer))
+    let song
+    if(track.recording){
+      assert(album.startsWith('天気の子 '))
+      assert.equal(tracks[tracks.indexOf(track)-1].number,'13')
+      const base=new URL('../'+track.recording+'/',library)
+      assert(statSync(new URL('live.mp3',base)).size>0)
+      const motion=JSON.parse(readFileSync(new URL('motion.json',base)))
+      const notes=motion.keys.map(([a,key,v,d])=>({start:a/1000,key,velocity:v/127,end:(a+d)/1000,up:(a+d)/1000}))
+      song=score(notes,false,false)
+      assert(song.notes.length && song.notes.at(-1).end<=track.duration)
+      song.duration=motion.piano.length/25
+    }else{
+      const data=readFileSync(new URL(encodeURIComponent(track.number+' '+track.title+'.mid'),folder))
+      song=score(readMidi(Uint8Array.from(data).buffer))
+    }
     assert.equal(Math.floor(song.duration),track.duration)
     assert(song.notes.every(n=>n.start>=0 && n.up>n.start && n.end>=n.up))
     assert(track.review.trim() && !reviews.has(track.review),track.title)

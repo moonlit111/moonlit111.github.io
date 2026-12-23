@@ -1,6 +1,6 @@
 import {after,demo,piece,score,setPiece,liveScore,scoreTime,stageTime,stumble} from './keyboard.js'
 import {readMidi} from './midi.js'
-import {adjacent,fetchScore,songbook,stamp} from './songbook.js'
+import {adjacent,fetchScore,loadSongs,songbook,stamp} from './songbook.js'
 import {prelude,performancePhase} from './grand.js'
 import {castleRoute,sharesRecital} from './castleMap.js'
 
@@ -20,38 +20,26 @@ export function concert(enable,redraw,resume){
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
   let cue
   const orchestra=$('orchestra')
-  let available=false
-  const livePath='assets/grand-escape/'
-  fetch(livePath+'motion.json',{method:'HEAD'}).then(r=>{
-    available=r.ok&&r.headers.get('content-type')?.includes('json')
-    orchestra.hidden=!hall||!available
-  }).catch(()=>{})
-  orchestra.onclick=async()=>{
-    if(!hall||!enable(true))return
-    const id=++revision
-    loading=true
-    feedback=notice.textContent='正在读取桐朋祭现场录音…'
-    try{
-      const [motion,file]=await Promise.all([
-        fetch(livePath+'motion.json').then(r=>r.json()),
-        fetch(livePath+'live.mp3').then(r=>r.arrayBuffer())
-      ])
-      const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(file)
-      if(id!==revision||!hall)return
-      const notes=motion.keys.map(([a,key,v,d])=>({start:a/1000,key,velocity:v/127,end:(a+d)/1000,up:(a+d)/1000}))
-      failed=false
-      feedback=''
-      choose({...score(notes,false,false),motion,buffer,duration:buffer.duration},'Grand Escape · 桐朋祭 2024')
-    }catch{
-      if(id===revision)feedback=notice.textContent='现场录音读取失败，请重试'
-    }finally{if(id===revision)loading=false}
+  orchestra.onclick=()=>importFile(null,null,false,true)
+  async function recordingScore(name){
+    const read=async file=>{
+      const response=await fetch(new URL('../assets/'+name+'/'+file+new URL(import.meta.url).search,import.meta.url))
+      if(!response.ok)throw new Error('现场录音读取失败')
+      return response
+    }
+    const [motion,file]=await Promise.all([
+      read('motion.json').then(r=>r.json()),read('live.mp3').then(r=>r.arrayBuffer())
+    ])
+    const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(file)
+    const notes=motion.keys.map(([a,key,v,d])=>({start:a/1000,key,velocity:v/127,end:(a+d)/1000,up:(a+d)/1000}))
+    return {...score(notes,false,false),motion,buffer,duration:buffer.duration}
   }
   const perform=()=>{
     const track=slips.checked&&!source.motion?liveScore(source):source
     setPiece(hall?{...track,cue}:track)
   }
   function controls(){
-    orchestra.hidden=!hall||!available
+    orchestra.hidden=!hall
     slips.disabled=!!source.motion
     const idle=hall&&!loaded
     review.hidden=!selection
@@ -235,19 +223,28 @@ export function concert(enable,redraw,resume){
     if(running && audio)queue()
   })
   window.addEventListener('hashchange',()=>{if(!inRoom()){cancel();stop()}})
-  async function importFile(f,entry,automatic=false){
-    if((!f&&!entry) || !inRoom())return
+  async function importFile(f,entry,automatic=false,shortcut=false){
+    if((!f&&!entry&&!shortcut) || !inRoom())return
     const id=++revision
     loading=true
     try{
       if(f?.size>8*1024*1024)throw new Error('请选择 8 MB 以内的 MIDI 文件')
-      if(entry){
+      if(entry||shortcut){
         if(!automatic && !enable(true))return
         feedback=notice.textContent='正在读取乐谱…'
       }
-      const data=await (entry?fetchScore(entry.track):f.arrayBuffer())
+      if(shortcut){
+        const songs=await loadSongs()
+        if(id!==revision||!inRoom())return
+        const track=songs.find(t=>t.recording==='grand-escape')
+        entry={track,tracks:songs.filter(t=>t.album===track.album)}
+      }
+      const recording=entry?.track.recording
+      if(recording)feedback=notice.textContent='正在读取桐朋祭现场录音…'
+      const next=recording?await recordingScore(recording):
+        score(readMidi(await (entry?fetchScore(entry.track):f.arrayBuffer())))
       if(id!==revision || !inRoom())return
-      const next=score(readMidi(data))
+      if(recording)failed=false
       if(f && !enable(true))return
       feedback=''
       choose(next,entry?entry.track.title:f.name,entry,automatic)

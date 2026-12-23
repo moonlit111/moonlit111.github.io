@@ -4,6 +4,16 @@ const folder=new URL('../assets/midi/',import.meta.url)
 const normalize=s=>s.normalize('NFKC').toLowerCase().trim()
 export const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 
+let catalog
+export function loadSongs(){
+  catalog??=fetch(new URL('catalog.json'+version,folder)).then(async response=>{
+    if(!response.ok)throw new Error('曲库加载失败')
+    return Object.entries(await response.json()).flatMap(([album,tracks])=>
+      tracks.map(track=>({...track,album})))
+  }).catch(error=>{catalog=null;throw error})
+  return catalog
+}
+
 export async function fetchScore({album,number,title}){
   const file=encodeURIComponent(number+' '+title+'.mid')
   const response=await fetch(new URL(encodeURIComponent(album)+'/'+file+version,folder))
@@ -35,7 +45,8 @@ export function songbook(current,select){
     const query=normalize(search.value)
     const tracks=songs.filter(t=>{
       if(album.value && t.album!==album.value)return false
-      const aliases=t.title.startsWith('グランドエスケープ')?' Grand Escape 逃离地面 天气之子':''
+      const escape=t.title.startsWith('グランドエスケープ')||t.recording==='grand-escape'
+      const aliases=escape?' Grand Escape GrandEscape グランドエスケープ 逃离地面 天气之子'+(t.recording?' 桐朋祭':''):''
       return normalize(t.title+' '+t.album+aliases).includes(query)
     })
     $('book-count').textContent=tracks.length+' 首'
@@ -78,12 +89,11 @@ export function songbook(current,select){
       loading=true
       list.textContent='正在读取曲库…'
       try{
-        const res=await fetch(new URL('catalog.json'+version,folder))
-        if(!res.ok)throw new Error()
-        const catalog=await res.json()
-        songs=Object.entries(catalog).flatMap(([name,tracks])=>
-          tracks.map(track=>({...track,album:name})))
-        for(const name of Object.keys(catalog))album.add(new Option(name,name))
+        songs=await loadSongs()
+        for(const name of new Set(songs.map(t=>t.album))){
+          const label=name.startsWith('天気の子 ')?'天气之子 · '+name:name
+          album.add(new Option(label,name))
+        }
       }catch{
         list.textContent='曲库加载失败，请关闭后重试'
         return
