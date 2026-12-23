@@ -219,7 +219,14 @@ function hallCamera(now,score){
     const keyboard=castleView(soloView,w,h,base)
     const cue=piece.cue,lead=score+cue.change
     const bench=castleView(duetView,w,h,base)
-    if(lead<0)state=lead< -3.6?cameraPath(follow,entrance,clamp((lead+entranceDuration)/2.74,0,1))
+    if(piece.motion){
+      const balcony=castleView([.11,.28,45,8.5,0,9,24],w,h,base)
+      const stairs=castleView([-.07,.42,32,5,0,5,19],w,h,base)
+      const band=castleView([-.09,.47,19,2.76,0,1.92,12],w,h,base)
+      state=score< -16?cameraPath(follow,balcony,clamp((score+20)/4,0,1)):
+        score< -8?cameraPath(balcony,stairs,(score+16)/8):
+        cameraPath(stairs,band,clamp((score+8)/8,0,1))
+    }else if(lead<0)state=lead< -3.6?cameraPath(follow,entrance,clamp((lead+entranceDuration)/2.74,0,1))
       :cameraPath(entrance,cue.join?bench:keyboard,clamp((lead+3.6)/3.6,0,1))
     else if(cue.change){
       const age=score+partnerDuration

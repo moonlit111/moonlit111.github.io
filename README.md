@@ -93,3 +93,9 @@
 
 - [PixelFX](https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f2826) 的 Mana Burst、Magic Circle Cast 和核心代码由 esbuild 打包为 `assets/spells.js`。见 [MIT 许可](assets/pixelfx-LICENSE.txt) 和 [来源说明](assets/pixelfx-NOTICE.md)。
 - [方舟像素字体](https://github.com/TakWolf/ark-pixel-font) 的 12px 简体中文比例字体子集及本站补绘的点阵字形，采用 [SIL OFL 1.1](assets/ark-LICENSE.txt)。
+
+### 桐朋祭现场合奏
+
+在月钟礼堂点「三角钢琴」→「现场合奏」。20 秒登台动画跟随演奏进度，可跳过。播放资源位于 `assets/grand-escape/`。服务器需要能读取该目录的 `motion.json` 和 `live.mp3`，缺少动作文件时隐藏入口。用 `node studio/orchestra-check.mjs` 检查队员上下楼和跳转定位。
+
+现场录音取自用户提供的 2024 桐朋祭视频 18:16–21:06。钢琴动作来自分轨转谱，弦乐、管乐和鼓的动作按分轨响度近似驱动。11 名乐手的分工和站位按礼堂空间设计。音频由现场混音直接播放，关闭「偶尔弹错」以保持同步。六轨模型没有分别提取小提琴、木管和铜管。

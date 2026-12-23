@@ -19,11 +19,40 @@ export function concert(enable,redraw,resume){
   let libraryMode='order',localMode='once'
   try{slips.checked=localStorage.getItem('moonlit-piano-slips')!=='off'}catch{}
   let cue
+  const orchestra=$('orchestra')
+  let available=false
+  const livePath='assets/grand-escape/'
+  fetch(livePath+'motion.json',{method:'HEAD'}).then(r=>{
+    available=r.ok&&r.headers.get('content-type')?.includes('json')
+    orchestra.hidden=!hall||!available
+  }).catch(()=>{})
+  orchestra.onclick=async()=>{
+    if(!hall||!enable(true))return
+    const id=++revision
+    loading=true
+    feedback=notice.textContent='正在读取桐朋祭现场录音…'
+    try{
+      const [motion,file]=await Promise.all([
+        fetch(livePath+'motion.json').then(r=>r.json()),
+        fetch(livePath+'live.mp3').then(r=>r.arrayBuffer())
+      ])
+      const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(file)
+      if(id!==revision||!hall)return
+      const notes=motion.keys.map(([a,key,v,d])=>({start:a/1000,key,velocity:v/127,end:(a+d)/1000,up:(a+d)/1000}))
+      failed=false
+      feedback=''
+      choose({...score(notes,false,false),motion,buffer,duration:buffer.duration},'Grand Escape · 桐朋祭 2024')
+    }catch{
+      if(id===revision)feedback=notice.textContent='现场录音读取失败，请重试'
+    }finally{if(id===revision)loading=false}
+  }
   const perform=()=>{
-    const track=slips.checked?liveScore(source):source
+    const track=slips.checked&&!source.motion?liveScore(source):source
     setPiece(hall?{...track,cue}:track)
   }
   function controls(){
+    orchestra.hidden=!hall||!available
+    slips.disabled=!!source.motion
     const idle=hall&&!loaded
     review.hidden=!selection
     review.querySelector('p').textContent=selection?.track.review??''
@@ -96,6 +125,7 @@ export function concert(enable,redraw,resume){
       mode.hidden=source===demo || !skip.hidden
       $('elapsed').textContent=stamp(progress)+' / '+stamp(source.duration)
       const state=feedback || (failed?'钢琴音色加载失败，请重试':waiting?'正在加载钢琴音色':
+        source.motion?(t< -15?'二楼听众取乐器':t<0?'乐队下楼就位':t>=piece.duration?'演奏结束':'现场合奏 · 桐朋祭 2024'):
         stumble(t)?'哎呀，弹错了…':hall?performancePhase(t,piece.duration):selection?selection.track.album:tip)
       if(notice.textContent!==state)notice.textContent=notice.title=state
     }
@@ -133,6 +163,7 @@ export function concert(enable,redraw,resume){
   }
   function queue(){
     clearInterval(timer)
+    if(source.motion)return
     timer=setInterval(schedule,document.hidden?320:80)
     schedule()
   }
@@ -142,6 +173,7 @@ export function concert(enable,redraw,resume){
     running=true
     if(!audio)return
     audio.performanceActive(true)
+    if(source.motion){audio.recording(source.buffer,anchor,speed);return}
     next=after(piece.notes,Math.max(-1,position-5*speed))
     cycle=0
     queue()
@@ -151,7 +183,7 @@ export function concert(enable,redraw,resume){
     const current=mix?.enabled?mix:null
     if(!current)failed=false
     canHear=!!current && !frozen
-    if(current && !current.loaded('piano') && !waiting && !failed){
+    if(!source.motion && current && !current.loaded('piano') && !waiting && !failed){
       waiting=true
       current.load('piano').then(ok=>{
         waiting=false;failed=!ok;displayed=-1000
@@ -167,7 +199,10 @@ export function concert(enable,redraw,resume){
   function choose(next,name,entry,automatic=false){
     stop()
     if(hall){
-      if(!loaded||position>=0){
+      if(next.motion){
+        cue=prelude(false)
+        position=-20
+      }else if(!loaded||position>=0||source.motion){
         cue=prelude(next.duet,loaded?source.duet:undefined)
         position=-cue.duration
       }else if(position<-cue.change){

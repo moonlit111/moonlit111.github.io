@@ -196,7 +196,7 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
     for(const a of sides)box(0,1.14-a*.036,.245,a>0?.047:.15,a>0?.18:.054,.09,cream,head)
   }
 
-  rig.speaker(base,head,role,mobile?'stage':rig.zone,rig.origin)
+  rig.speaker(base,head,role,mobile&&rig.zone!=='balcony'?'stage':rig.zone,rig.origin)
   // Hands are specified from left to right in the work surface's X axis.
   const c=cos(yaw),s=sin(yaw)
   const templeSide=role===8?1:-1
@@ -218,7 +218,7 @@ export function resident(g,rig,frame,[x,z,yaw,seat],tint,role,mobile=false){
     put(base,frame,x,0,z,yaw)
     legs.forEach((pose,i)=>{
       const [forward,height]=feet?.[i]??[sides[i]*stride,Math.max(0,sides[i]*step)]
-      pose(up,forward,height,sit,pedal,foot)
+      pose(up,forward,height,sit,pedal,foot??{weight:0,offset:0})
     })
     if(shoe)put(shoe,base,0,0,-.296,0,pedal)
     put(body,base,sway,up,-shift,twist,-lean)

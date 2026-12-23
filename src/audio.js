@@ -257,7 +257,16 @@ export function mixer(ctx,report){
     src.onended=()=>voices.delete(src)
     return true
   }
-  return {ctx,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
+  function recording(buffer,anchor,speed){
+    const src=ctx.createBufferSource()
+    src.buffer=buffer
+    src.playbackRate.value=speed
+    src.connect(pedals)
+    src.start(Math.max(ctx.currentTime,anchor),Math.max(0,ctx.currentTime-anchor)*speed)
+    voices.add(src)
+    src.onended=()=>voices.delete(src)
+  }
+  return {ctx,recording,enable,season,toll,environment,play,chime,cut,load,note,silence,performanceActive,
     loaded:name=>!!banks[name],
     level:(name,value)=>fade(bus[name],value,.018),
     get enabled(){return on}}

@@ -1,3 +1,4 @@
+import {piece} from './keyboard.js'
 import {orrery,writingSet} from './interiors.js'
 import {cutaway} from './castleMap.js'
 import {miniatureRide} from './pelican.js'
@@ -238,10 +239,12 @@ export function hall(scene){
     // Pools of warm light at the bases of the stairs.
     for(let j=0;j<2;j++){
       const x=a*(5.192+j*.871),z=4.266+j*.73,h=1.67+.915*j
-      cylinder(x,.015,z,.424,.254,shadow)
-      cone(x,.243,z,.291,h-.241,.097,brass,8)
-      cone(x,h-.024,z,.141,.376,.517,gilt,8)
-      for(let u of [-.307,0,.307])candle(x+u,h+.331,z,u?.592:.954,0)
+      move(x,0,z,()=>{
+        cylinder(x,.015,z,.424,.254,shadow)
+        cone(x,.243,z,.291,h-.241,.097,brass,8)
+        cone(x,h-.024,z,.141,.376,.517,gilt,8)
+        for(let u of [-.307,0,.307])candle(x+u,h+.331,z,u?.592:.954,0)
+      },(_,sky)=>piece.motion&&Number.isFinite(sky?.recital)?[0,0,0,0,0,0,0]:[])
       if(j===1)light(x,h,z,5.705,0xff913b,1.611)
     }
   }

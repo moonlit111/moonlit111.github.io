@@ -1,3 +1,4 @@
+import {ensemblePlayer} from './orchestra.js'
 import {stageCenter} from './grand.js'
 import {piece} from './keyboard.js'
 import {mix,resident,smooth} from './residents.js'
@@ -48,7 +49,8 @@ export function listen(sky,x,z,yaw,pose,hands){
   })
 }
 
-const arrival=(sky,index)=>gathering(sky)-(index*7%22)*.097
+const arrival=(sky,index)=>piece.motion&&index<11&&Number.isFinite(sky?.recital)
+  ?sky.recital+20.5:gathering(sky)-(index*7%22)*.097
 
 // A small constellation marks the two ends of the passage between halls.
 export function passage(g,rig,x,y,z,index,balcony=false){
@@ -74,9 +76,11 @@ export function balcony(g,rig,cast){
     const target=faceStage(x,z)
     const pitch=-atan2(y-1.11,hypot(stageCenter[0]-x,stageCenter[1]-z))
     const node=rig.joint()
-    const pose=resident(g,{...rig,zone:'balcony',origin:zone},node,[0,0,0,0],col,role)
+    const pose=resident(g,{...rig,zone:'balcony',origin:zone},node,[0,0,0,0],col,role,true)
+    const perform=ensemblePlayer(g,rig,node,pose,i,x,y,z,size)
     passage(g,rig,x,y,z,i,true)
     rig.animate((t,sky)=>{
+      if(perform(t,sky?.recital,piece.motion))return
       const age=arrival(sky,i),appear=smooth((age-.62)/.42)
       const lean=smooth((age-.94)/.61)
       const breath=sin(t*1.65+i*2.17)
