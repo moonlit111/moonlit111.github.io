@@ -1,14 +1,19 @@
 import {pickId,roofHeight} from './castleMap.js'
 import {miniatureRide} from './pelican.js'
+import {piece} from './keyboard.js'
+import {mix,smooth} from './residents.js'
+
+// The procession uses these same tread edges and the top of the carpet.
+export const hallFlight={x:10.043,start:2.04,end:10.63,count:30,rise:.288,carpet:.046,open:.218}
 
 export function stairs(scene){
   const {box,cone,face,light,oak,edge,brass,move,pupil,red,shadow,ledge,gilt,sides,interactive,arch,ring,star,moon,banner}=scene
   const {cos}=Math
   // Landing extended under the two pivot stones. Leave the aisle between
   // the first tread and the benches free even at maximum swing.
-  const start=2.04,end=10.63,run=(end-start)/30,rise=.288
+  const {start,end,count,rise,carpet,open}=hallFlight,run=(end-start)/count
   function stringer(x,y,w,h,c){
-    const p=(s,d,v)=>[x+w*s/2,y+rise*(.5+30*d)+h*v,start+d*(end-start)]
+    const p=(s,d,v)=>[x+w*s/2,y+rise*(.5+count*d)+h*v,start+d*(end-start)]
     for(const s of sides){
       face([p(s,0,0),p(s,1,0),p(s,1,1),p(s,0,1)],c,s>0?.83:.66)
       const d=(s+1)/2
@@ -17,22 +22,23 @@ export function stairs(scene){
     }
   }
   for(const a of sides){
-    const x=10.043*a
-    box(x,7.931,10.48,4.777,.418,1.453,shadow,1)
-    move(x,8.64,end,()=>{
+    const x=hallFlight.x*a
+    move(x,count*rise,end,()=>{
+      // Keep the support under the pivot tread as the flight swings.
+      box(x,7.931,end+.19,4.293,.418,.776,shadow,1)
       box(x,8.331,11.02,4.26,.299,.91,ledge)
-      for(let i=0;i<30;i++){
+      for(let i=0;i<count;i++){
         const y=(i+1)*rise,z=start+(i+.5)*run
         box(x,y-.492,z,4.293,.415,run+.009,shadow,1)
         box(x,y-.132,z,4.39,.139,run+.023,ledge)
-        box(x,y+.008,z,2.62,.038,run+.009,red)
+        box(x,y+.008,z,2.62,carpet-.008,run+.009,red)
         box(x,y-.25,z-run/2-.012,2.62,.293,.036,red)
         for(let s of sides){
           box(x+s*1.213,y+.047,z,.063,.016,run,gilt)
           const u=x+s*2.074
           box(u,y-.27,z,.143,1.365,.119,edge)
           box(u,y+.429,z,.171,.111,.154,brass)
-          if(i%5===0||i===29){
+          if(i%5===0||i===count-1){
             box(u,y,z,.25,1.28,.222,edge)
             cone(u,y+1.262,z,.229,.383,.012,gilt,4)
           }
@@ -44,9 +50,11 @@ export function stairs(scene){
         stringer(x+s*2.118,-.472,.119,.431,edge)
         stringer(x+s*2.118,-.339,.13,.062,brass)
       }
-    },t=>{
-      const u=Math.min(1,Math.max(0,.5-.899*cos(t*.456)))
-      return [0,0,0,a*.218*u*u*(3-2*u)]
+    },(t,sky)=>{
+      // Dock both flights outboard while the band passes the lower posts.
+      const s=sky?.recital
+      const dock=piece.motion&&Number.isFinite(s)?smooth((s+20)/3)*smooth(-s/2):0
+      return [0,0,0,a*open*mix(smooth(.5-.899*cos(t*.456)),1,dock)]
     })
     pupil(a*9.042,12.436,-a*.519,a>0?3:8,a>0?0x345791:0x93235c,0,8.645)
     light(a*10.46,5.262,4.77,6.58,0xffb75c,1.149)

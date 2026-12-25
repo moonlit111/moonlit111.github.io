@@ -80,22 +80,24 @@ export function listen(sky,x,z,yaw,pose,hands){
   ovation(sky,x+z,pose,hands)
 }
 
-const arrival=(sky,index)=>piece.motion&&index<11&&Number.isFinite(sky?.recital)
+// Clear the gallery before the brass players collect their instruments there.
+const arrival=(sky,index,zone)=>piece.motion&&(index<11||zone==='gallery')&&Number.isFinite(sky?.recital)
   ?sky.recital+20.5:gathering(sky)-(index*7%22)*.097
 
 // A small constellation marks the two ends of the passage between halls.
 export function passage(g,rig,x,y,z,index,balcony=false){
   const stars=rig.joint(2)
+  const origin=balcony?rig.visitors[index].zone:rig.zone
   for(let i=0;i<6;i++){
     const u=.68*cos(i*2.4),v=i*.31-.7,w=.68*sin(i*2.4)
     g.box(u,v-.12,w,.041,.24,.041,0xffe890,stars)
     g.box(u,v-.02,w,.171,.04,.046,0xfffce0,stars)
   }
   rig.animate((t,sky)=>{
-    const f=smooth((arrival(sky,index)-(balcony?.45:0))/.79)
+    const f=smooth((arrival(sky,index,origin)-(balcony?.45:0))/.79)
     rig.put(stars,rig.root,x,y+1.1+f,z,4*f,0,0,4*f*(1-f))
   })
-  return sky=>1-smooth((arrival(sky,index)-.14)/.42)
+  return sky=>1-smooth((arrival(sky,index,origin)-.14)/.42)
 }
 
 export function balcony(g,rig,cast){
@@ -103,7 +105,7 @@ export function balcony(g,rig,cast){
     const side=i%2?1:-1
     const x=side*(13.54+Math.floor(i/2)*1.134)
     const size=.788+.012*(i%3)
-    const y=side>0?8.708:8.63,z=11.54
+    const y=side>0?8.708:8.636,z=11.54
     const target=faceStage(x,z)
     const pitch=-atan2(y-1.11,hypot(stageCenter[0]-x,stageCenter[1]-z))
     const node=rig.joint()
@@ -111,8 +113,8 @@ export function balcony(g,rig,cast){
     const perform=ensemblePlayer(g,rig,node,pose,i,x,y,z,size)
     passage(g,rig,x,y,z,i,true)
     rig.animate((t,sky)=>{
-      if(perform(t,sky?.recital,piece.motion))return
-      const age=arrival(sky,i),appear=smooth((age-.62)/.42)
+      if(perform(sky?.recital,piece.motion))return
+      const age=arrival(sky,i,zone),appear=smooth((age-.62)/.42)
       const lean=smooth((age-.94)/.61)
       const breath=sin(t*1.65+i*2.17)
       rig.put(node,rig.root,x,y+(1-appear)*1.22,z+.24*(1-lean),0,0,0,size*appear)
