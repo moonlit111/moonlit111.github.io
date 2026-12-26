@@ -424,7 +424,9 @@ export function office(scene){
     let a=j*PI/5,pt=(v,u,h)=>[v*cos(a)-u*sin(a),h,v*sin(a)+u*cos(a)]
     for(let i=0;i<14;i++){
       let u=i*radius/14,v=(i+1)*radius/14,s=Math.tan(PI/10)
-      face([pt(-u*s,u,.02),pt(u*s,u,.02),pt(v*s,v-.017,.02),pt(-v*s,v-.017,.02)],pick([0x9b5f44,0x8a4c37,0x884437,0x733535]),1.12,6)
+      const plank=[pt(u*s,u,.02),pt(v*s,v-.017,.02),pt(-v*s,v-.017,.02)]
+      if(i)plank.unshift(pt(-u*s,u,.02))
+      face(plank,pick([0x9b5f44,0x8a4c37,0x884437,0x733535]),1.12,6)
     }
     local(-radius*sin(a),radius*cos(a),a,()=>{
       for(let k of [.068,.129,.185])box(0,.023,k,W+k*.66,.031,.033,gilt)

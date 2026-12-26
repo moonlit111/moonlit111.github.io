@@ -225,7 +225,12 @@ export function grandPiano(scene){
         const a=PI*(j/24-.5)
         return marquetry(cos(a)*(k?.207:.537)-.234,.419*sin(a))
       }
-      for(let j=0;j<24;j++)face([crescent(j,0),crescent(j+1,0),crescent(j+1,1),crescent(j,1)],gilt)
+      for(let j=0;j<24;j++){
+        const strip=[crescent(j,0),crescent(j+1,0)]
+        if(j<23)strip.push(crescent(j+1,1))
+        if(j>0)strip.push(crescent(j,1))
+        face(strip,gilt)
+      }
       for(let j=0;j<8;j++){
         const tip=i=>marquetry(-.282+sin(i*PI/4)*(i%2?.052:.177),cos(i*PI/4)*(i%2?.052:.177))
         face([marquetry(-.282,0),tip(j),tip(j+1)],gilt)

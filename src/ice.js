@@ -38,6 +38,7 @@ export function frozenCanal(x,{box,cone,face}){
     if(Math.abs(v-14)<2||Math.abs(v-29)<2)continue
     const r=.26+.31*rnd()
     const h=.14+rnd()*.24
+    if(side*x<0&&v>32)continue // the inner bank ends at the turret
     cone(x+side*2.38,.16,v,r,h,r*.38,slush,8,38)
     cone(x+side*2.38,.16+h,v,r*.38,.04,0,slush,8,38)
   }

@@ -1,10 +1,10 @@
 import {windowDirection} from './clock.js'
 import {surfaceLight,localLights,bloom} from './illumination.js'
-import {layers,sceneryBuffers,mirrorRegions,sceneCache} from './sceneCache.js'
+import {uploadScene,uploadCast,mirrorRegions,sceneCache} from './sceneCache.js'
 import {materialTile} from './textures.js'
 import {plumes} from './atmosphere.js'
-import {city} from './model.js'
-import {actorBase} from './actors.js'
+import {city,castMesh} from './model.js'
+import {actorBase,pickBase} from './actors.js'
 import {castleRooms,castleScale,sharesRecital,cutaway,cutDepth} from './castleMap.js'
 
 // Both passes fetch the same pose so a moving hand casts a moving shadow.
@@ -37,7 +37,7 @@ void main(){
   p=point; col=paint; kind=int(surface)%100; houseId=int(surface)/100;
 #ifndef SCENERY
   if(kind>=10 && kind<17){
-    float j=surface-10.;
+    float j=float(kind-10);
     p.z+=.11*j*sin(time*4.-j*.9);p.y+=.045*j*cos(time*3.-j*.7);
   }
   if(kind==9)p.y+=.32*sin(time*1.6+p.x*.03);
@@ -75,7 +75,7 @@ const shadowVertex=`#version 300 es
 layout(location=0) in vec3 point;
 layout(location=2) in float surface;
 uniform vec2 shear;
-uniform bool inside,castActors,hall;
+uniform bool inside,hall;
 out vec3 caster;
 ${joints}
 void main(){
@@ -86,7 +86,7 @@ void main(){
     return;
   }
   caster=p;
-  gl_Position=vec4((p.xz-vec2(0.,hall?5.3625:27.)+shear*p.y)/(hall?58.:(inside||castActors)?44.:68.),-p.y/65.,1.);
+  gl_Position=vec4((p.xz-vec2(0.,hall?5.3625:27.)+shear*p.y)/(hall?58.:inside?44.:68.),-p.y/65.,1.);
 }`
 const frag = `#version 300 es
 precision highp float;
@@ -282,7 +282,7 @@ void main(){
       float ceiling=(.5-texture(shadows,suv+offset).r)*130.;
       shade+=.25*step(p.y+bias,ceiling);
     }
-    if(hall && any(greaterThan(abs(suv-.5),vec2(.5))))shade=0.;
+    if(any(greaterThan(abs(suv-.5),vec2(.5))))shade=0.;
     c*=mix(vec3(1.),vec3(.65,.71,.875),shade*(inside?1.:(1.-clouds*.65)));
 
   }
@@ -474,14 +474,18 @@ void main(){
 // Orthographic basis is shared with the HTML markers and spell layer.
 export const reflectionScale=({unit,up,h})=>unit*up[1]/h
 
-export function camera(w,h,a,e,unit,cx,cy,target){
+export function camera(w,h,a,e,unit,cx,cy,target,previous){
+  // A wardrobe update or hover can redraw a still camera. Preserve both
+  // cached scenery passes when the entire projection is unchanged.
+  if(previous && previous.w===w && previous.h===h && previous.yaw===a && previous.tilt===e &&
+     previous.unit===unit && previous.cx===cx && previous.cy===cy && previous.target===target)return previous
   const ca=Math.cos(a),sa=Math.sin(a),ce=Math.cos(e),se=Math.sin(e)
   const right=[ca,0,-sa],up=[sa*se,ce,ca*se],depth=[sa*ce,-se,ca*ce]
   function project(x,y,z){
     x-=target[0];y-=target[1];z-=target[2]
     return [cx+unit*(ca*x-sa*z),cy-unit*(ce*y+se*(sa*x+ca*z))]
   }
-  return {w,h,right,up,depth,target,unit,cx,cy,project}
+  return {w,h,yaw:a,tilt:e,right,up,depth,target,unit,cx,cy,project}
 }
 // Orthographic zoom keeps the same point under the cursor at any depth.
 // Pass both actual scales because several wheel events can precede a draw.
@@ -546,8 +550,8 @@ export function renderer(canvas){
   const frame=gl.createFramebuffer(),movingLight=gl.createFramebuffer()
   const cache=sceneCache(gl),mirrorCache=sceneCache(gl,false)
   const contactSize=768
-  const elements=gl.createBuffer()
-  let outdoor,regions,background
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+  let geometryData,regions,background
   function texture(slot){
     gl.activeTexture(gl.TEXTURE0+slot)
     gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
@@ -573,7 +577,7 @@ export function renderer(canvas){
   texture(5)
   for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.REPEAT)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
-  let count,season,inside,hall,mw,mh,shadowKey,lid,raised=false
+  let season,inside,hall,mw,mh,shadowKey,lid,raised=false
   texture(6)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,4,1,0,gl.RGBA,gl.FLOAT,null)
   texture(7)
@@ -587,7 +591,7 @@ export function renderer(canvas){
   texture(9)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,1,1,0,gl.RED,gl.UNSIGNED_BYTE,null)
   for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.LINEAR)
-  let shadowSize,actors,fixtures,fixed,firstJoint
+  let shadowSize,actors,fixtures
   function resize(w,h,ultra=false){
     const resolution=Math.min(limit,ultra?4096:2048)
     if(resolution!==shadowSize){
@@ -626,7 +630,7 @@ export function renderer(canvas){
     gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,mw,mh)
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,mirrorDepth)
   }
-  function load(index,image,room=null){
+  function load(index,image,room=null,outfit){
     inside=!!room
     hall=sharesRecital(room)
     gl.useProgram(main)
@@ -634,7 +638,7 @@ export function renderer(canvas){
     gl.uniform1i(at(main,'hall'),hall)
     gl.uniform1i(at(main,'castle'),Object.hasOwn(castleRooms,room))
     season=index
-    const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights,contacts}=city(season,room)
+    const {mesh,homes,smoke:points,lid:hatch,actors:cast,lights,contacts}=city(season,room,null,outfit)
     actors=cast
     fixtures=lights
     if(contacts){
@@ -648,17 +652,8 @@ export function renderer(canvas){
     lid=hatch;raised=false
     smoke.load(points)
     shadowKey=null
-    const ranges=layers(mesh)
-    fixed=ranges.fixed
-    firstJoint=ranges.firstJoint
-    if(outdoor)gl.deleteBuffer(outdoor.elementBuffer)
-    outdoor=inside?null:sceneryBuffers(gl,mesh,ranges.indices.subarray(0,fixed))
     regions=inside?null:mirrorRegions(mesh)
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ranges.indices,gl.STATIC_DRAW)
-    count=mesh.length/7
-    gl.bufferData(gl.ARRAY_BUFFER,mesh.byteLength+(inside?0:640000*4),gl.DYNAMIC_DRAW)
-    gl.bufferSubData(gl.ARRAY_BUFFER,0,mesh)
+    geometryData=uploadScene(gl,mesh,lid)
     if(image!==background){
       gl.activeTexture(gl.TEXTURE1)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
@@ -680,30 +675,31 @@ export function renderer(canvas){
     gl.uniform2fv(at(shade,'shear'),shear)
     gl.enable(gl.DEPTH_TEST)
     if(refresh){
-      gl.uniform1i(at(shade,'castActors'),false)
       gl.bindFramebuffer(gl.FRAMEBUFFER,light)
       gl.viewport(0,0,shadowSize,shadowSize)
       gl.clear(gl.DEPTH_BUFFER_BIT)
-      gl.drawElements(gl.TRIANGLES,firstJoint,gl.UNSIGNED_INT,0)
+      gl.drawElements(gl.TRIANGLES,geometryData.firstJoint,gl.UNSIGNED_INT,0)
     }
-    {
-      gl.uniform1i(at(shade,'castActors'),true)
-      gl.bindFramebuffer(gl.FRAMEBUFFER,movingLight)
-      gl.viewport(0,0,contactSize,contactSize)
-      gl.clear(gl.DEPTH_BUFFER_BIT)
-      gl.drawElements(gl.TRIANGLES,count-firstJoint,gl.UNSIGNED_INT,firstJoint*4)
-    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,movingLight)
+    gl.viewport(0,0,contactSize,contactSize)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    geometryData.animated(null,actors.data)
+  }
+
+  function dress(outfit){
+    uploadCast(gl,geometryData,castMesh(season,outfit))
   }
 
   function draw(view,time,street,selected,sky,weather,show){
+    if(!inside && selected>=pickBase)selected=0
     if(show||raised){
       const roof=show?.roof||lid.rest
       if(roof!==lid.rest||raised){
-        gl.bufferSubData(gl.ARRAY_BUFFER,lid.start*4,roof)
+        gl.bufferSubData(gl.ARRAY_BUFFER,geometryData.roofOffset,roof)
         shadowKey=null
       }
       raised=roof!==lid.rest
-      if(show?.ride)gl.bufferSubData(gl.ARRAY_BUFFER,count*28,show.ride)
+      if(show?.ride)gl.bufferSubData(gl.ARRAY_BUFFER,geometryData.rideOffset*28,show.ride)
     }
     const {w,h,right,up,depth,target,unit,cx,cy}=view
     const {day,night,dusk,lamps,hour}=sky
@@ -758,8 +754,7 @@ export function renderer(canvas){
           }
           gl.disable(gl.SCISSOR_TEST)
           surfaces(opaque,true)
-          outdoor.reflect(unit*.5)
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
+          geometryData.reflect(view,rects)
         }else{
           if(!inside){
             // Bias only the preliminary depth. The complete colour pass
@@ -769,20 +764,20 @@ export function renderer(canvas){
             gl.drawBuffers([gl.NONE])
             gl.enable(gl.POLYGON_OFFSET_FILL)
             gl.polygonOffset(0,2)
-            outdoor.prepass()
+            geometryData.depth(show?null:view)
             gl.disable(gl.POLYGON_OFFSET_FILL)
             gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])
             surfaces(opaque,false)
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements)
           }
-          gl.drawElements(gl.TRIANGLES,fixed,gl.UNSIGNED_INT,0)
+          geometryData.opaque(show?null:view)
         }
       }
       if(inside)surfaces(main,false)
       if(show || !layer.restore(buffer,view,key,drawScenery))drawScenery()
       if(!inside)surfaces(main,mirror)
-      gl.drawElements(gl.TRIANGLES,count-fixed,gl.UNSIGNED_INT,fixed*4)
-      if(show?.ride)gl.drawArrays(gl.TRIANGLES,count,show.ride.length/7)
+      geometryData.moving(show?null:view,null,mirror?rects:null)
+      geometryData.animated(view,actors.data,mirror?rects:null)
+      if(show?.ride)gl.drawArrays(gl.TRIANGLES,geometryData.rideOffset,show.ride.length/7)
     }
     // A cached reflected colour/depth pair allows people and their
     // reflections to use the exact same pose every frame.
@@ -799,7 +794,7 @@ export function renderer(canvas){
     gl.uniform1i(at(screen,'hasMirror'),hasMirror)
     gl.uniform1f(at(screen,'reflectionScale'),reflectionScale(view))
     gl.uniform2fv(at(screen,'shear'),shear)
-    gl.uniform1f(at(screen,'span'),hall?116:88)
+    gl.uniform1f(at(screen,'span'),hall?116:inside?88:136)
     gl.uniform1i(at(screen,'hall'),hall)
     gl.uniform1i(at(screen,'actorShadow'),8)
     {
@@ -865,5 +860,5 @@ export function renderer(canvas){
     }
     requestAnimationFrame(poll)
   }
-  return {limit,resize,load,draw,hit,capture,greet:(id,t)=>actors?.greet?.(id,t),get actors(){return actors},get walkers(){return actors?.walkers},get lid(){return lid}}
+  return {limit,resize,load,dress,draw,hit,capture,greet:(id,t)=>actors?.greet?.(id,t),get actors(){return actors},get walkers(){return actors?.walkers},get lid(){return lid}}
 }

@@ -11,8 +11,13 @@ export function makeRide({t,lift},g){
       const a=i*PI/6,b=j*PI/7
       return [x+rx*cos(a)*sin(b),y+ry*cos(b),z+rz*sin(a)*sin(b)]
     }
-    for(let i=0;i<12;i++)for(let j=0;j<7;j++)
-      face([point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)],col,.87+.23*cos(j*.45)+.09*cos(i*.53+1))
+    for(let i=0;i<12;i++)for(let j=0;j<7;j++){
+      const next=(i+1)%12
+      const band=j===0?[[x,y+ry,z],point(next,1),point(i,1)]:
+        j===6?[point(i,6),point(next,6),[x,y-ry,z]]:
+        [point(i,j),point(next,j),point(next,j+1),point(i,j+1)]
+      face(band,col,.87+.23*cos(j*.45)+.09*cos(i*.53+1))
+    }
   }
   function ring(x,y,z,r,w,color,phase=0){
     for(let j=0;j<24;j++){

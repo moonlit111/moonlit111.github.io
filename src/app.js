@@ -1,6 +1,8 @@
 import {tournament,match} from './gomoku.js'
 import {mosaic,placement} from './beads.js'
-import {pickBase} from './actors.js'
+import {pickBase,fittingSpot} from './actors.js'
+import {islands} from './islands.js'
+import {excursions} from './visitor.js'
 import {speakerBase} from './residents.js'
 import {dialogue} from './dialogue.js'
 import {dimensions} from './rooms.js'
@@ -111,6 +113,7 @@ $('labels').onclick=()=>{
   const nav=street?$('houses'):$('sites')
   const show=nav.hidden
   nav.hidden=!show
+  if(!street)$('excursions').hidden=!show
   icons('labels','eye',show?'隐藏入口':'显示入口')
   $('labels').setAttribute('aria-pressed',show)
   dirty=true
@@ -127,20 +130,28 @@ if(!gpu){
   cpu=software(fallback)
 }
 let showStart=null,lastCpu=0
+const tour=excursions(visit,scenery=>{
+  if(!ready || street)return
+  dissolve?.remove();dissolve=null
+  if(scenery)homes=loadScene()
+  else (gpu||cpu).dress(tour.outfit)
+  dirty=true
+},()=>{dirty=true})
+const loadScene=(id=null)=>(gpu||cpu).load(season,sky,id,tour.outfit)
 function stopFlight(){
   if(showStart===null)return
   showStart=null
   $('egg').setAttribute('aria-pressed','false')
   $('flight').hidden=true
   document.body.classList.remove('flying')
-  if(room)(gpu||cpu).load(season,sky,room)
+  if(room)loadScene(room)
   dirty=true
 }
 $('egg').onclick=()=>{
   if(!ready)return
   if(showStart!==null){stopFlight();return}
   dissolve?.remove();dissolve=null
-  if(room)(gpu||cpu).load(season,sky)
+  if(room)loadScene()
   talk.reset()
   const layer=$('flight')
   layer.width=overlay.width;layer.height=overlay.height
@@ -153,15 +164,41 @@ $('egg').onclick=()=>{
 window.addEventListener('hashchange',stopFlight)
 window.addEventListener('resize',stopFlight)
 const fx=effects(overlay)
-const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,10.4,27]})
+const defaults=()=>({yaw:-.236,tilt:.54,zoom:1,focus:[0,7.85,25]})
 let state=defaults(),time=1,last=0,w,h,base,view,ready=false
 let season=2,quality=2
 let room=null,streetViewBeforeRoom=null,arrival=0
 let castlePan=null,follow=null,lastScore
+let excursion=null
+function destination(target){
+  if(!target)return defaults()
+  if(target==='students'){
+    return {yaw:-.162,tilt:.739,zoom:Math.min(w/5.28/base,h/4.53/base,24),focus:[0,1.474,fittingSpot]}
+  }
+  const {x,y,z,yaw,tilt,aim,span}=target
+  return {yaw,tilt,zoom:Math.min(w/(span*.897),h/(span*1.079))/base,focus:[x,y+aim,z]}
+}
+function visit(target){
+  if(!ready||street||showStart!==null)return
+  manualCamera()
+  highlight(0)
+  talk.reset()
+  tour.select(target)
+  const to=destination(target)
+  if(paused)state=to
+  else{
+    // Pull back when travelling directly between two close-ups.
+    const distance=Math.hypot(state.focus[0]-to.focus[0],state.focus[2]-to.focus[2])
+    const pull=Math.min(1,distance/60)*Math.max(0,Math.min(state.zoom,to.zoom)-1)
+    excursion={from:structuredClone(state),to,pull,start:performance.now()}
+  }
+  dirty=true
+}
 const concertView=$('recital-view'),insideView=$('inside-piano')
 let insidePiano=false
 function manualCamera(inspect=false){
   castlePan=follow=null;arrival=0
+  excursion=null
   if(insidePiano!==inspect){
     insidePiano=inspect
     insideView.setAttribute('aria-pressed',inspect)
@@ -261,6 +298,7 @@ const castle=castleNav(highlight,(color,x,y,wish)=>{
 function highlight(id){
   hoverRequest++
   if(id===hover)return
+  const redraw=room || (hover>0&&hover<pickBase) || (id>0&&id<pickBase)
   hover=id
   if(id && id<pickBase)sound.point(id,id<5?-.22:.22)
   if(room==='escape'){
@@ -268,7 +306,7 @@ function highlight(id){
   }else if(castle.current)castle.highlight(id)
   else houseSigns.highlight(id)
   world.classList.toggle('point',id>0)
-  dirty=true
+  if(redraw)dirty=true
 }
 function pick(e,mode){
   if(flight || !ready || !view || showStart!==null)return 0
@@ -277,11 +315,15 @@ function pick(e,mode){
   if(gpu && mode==='hover'){
     const request=++hoverRequest
     gpu.capture(x,y,id=>{
-      if(request===hoverRequest && !pointers.size && street && !flight && showStart===null)highlight(id)
+      if(request===hoverRequest && !pointers.size && !flight && showStart===null)highlight(activePick(id))
     })
     return
   }
   const id=(gpu||cpu).hit(x,y)
+  return activePick(id)
+}
+function activePick(id){
+  if(!room && islands.some(island=>island.id===id))return street?0:id
   return (street||id===castleEntrance||id>=pickBase)?id:0
 }
 function roomView(){
@@ -330,6 +372,11 @@ function changeScene(active,nextRoom){
   dissolve?.remove();dissolve=null
   stopFlight()
   talk.reset()
+  if((tour.current || excursion) && active){
+    tour.select(null)
+    manualCamera()
+    state=defaults()
+  }
   if(room!==nextRoom){
     highlight(0)
     manualCamera()
@@ -360,7 +407,7 @@ function changeScene(active,nextRoom){
     $('room-info').classList.remove('concealed')
     $('labels').setAttribute('aria-pressed',true)
     icons('labels','eye',room&&!castle.current?'隐藏简介':'隐藏入口')
-    const anchors=(gpu||cpu).load(season,sky,room)
+    const anchors=loadScene(room)
     if(!room)homes=anchors
     state=room?roomView():structuredClone(streetViewBeforeRoom)
     streetLight=room?0:1
@@ -384,6 +431,7 @@ function goToStreet(active,instant=false){
   $('street-tools').hidden=!active
   $('houses').hidden=!active
   $('sites').hidden=false
+  $('excursions').hidden=false
   $('labels').setAttribute('aria-pressed',true)
   icons('labels','eye','隐藏入口')
   const to=active?streetView(w,h,base):returnView
@@ -424,7 +472,7 @@ function resize(preserve=false){
     layer.style.width=layer.style.height='100%'
     layer.style.imageRendering=scale===1||scale===.5?'pixelated':'auto'
   }
-  base=Math.min(h/78,w/(ratio<.65?91:99))
+  base=Math.min(h/89,w/(ratio<.65?135:137))
   ;(gpu||cpu).resize(w,h,quality===3)
   const button=$('quality')
   button.dataset.level=['SD','MD','HD','UHD'][quality]
@@ -434,6 +482,9 @@ function resize(preserve=false){
   else if(!preserve && street){
     if(flight)flight.to=streetView(w,h,base)
     else state=streetView(w,h,base)
+  }else if(!preserve && tour.current){
+    excursion=null
+    state=destination(tour.current)
   }
   overlay.style.imageRendering='pixelated'
   // Particle sprites retain their own pixel grid, independent of geometry.
@@ -476,7 +527,7 @@ function seasonTo(i,show=true,load=true){
   season=i
   sound.changeSeason(i)
   if(load){
-    const anchors=(gpu||cpu).load(i,sky,room)
+    const anchors=loadScene(room)
     if(!room)homes=anchors
   }
   seasons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
@@ -488,6 +539,7 @@ seasons.forEach((b,i)=>b.onclick=()=>{if(ready && i!==season)seasonTo(i)})
 function reset(){
   if(flight)return
   manualCamera()
+  if(tour.current)tour.select(null)
   state=room?roomView():street?streetView(w,h,base):defaults();dirty=true
 }
 $('reset').onclick=reset
@@ -550,7 +602,7 @@ world.onpointerdown=e=>{
 world.onpointermove=e=>{
   const id=e.pointerId
   if(!pointers.has(id)){
-    if(street && e.pointerType==='mouse' && performance.now()-lastHit>48){
+    if(e.pointerType==='mouse' && performance.now()-lastHit>64){
       lastHit=performance.now()
       const hit=pick(e,'hover')
       if(hit!==undefined)highlight(hit)
@@ -577,7 +629,8 @@ world.onpointerup=e=>{
   if(travel<5 && e.button===0 && pointers.has(e.pointerId)){
     // Moving students may leave the pixel between press and release.
     const start=typeof pressed==='function'?pressed():pressed
-    const id=(start>=pickBase||castle.current&&start)?start:pick(e)
+    const id=(start>=pickBase||castle.current&&start)?activePick(start):pick(e)
+    const island=!street&&islands.find(port=>port.id===id)
     if(room&&id>=speakerBase){
       talk.say((gpu||cpu).actors,id,room)
       dirty=true
@@ -590,7 +643,8 @@ world.onpointerup=e=>{
     }else if(room==='escape'){
       // Both the 3D doors and the keyboard-accessible links open the same pages.
       $('room-info').querySelector('[data-door="'+id+'"]')?.click()
-    }else if(id===castleEntrance)location.hash='castle'
+    }else if(island)visit(island)
+    else if(id===castleEntrance)location.hash='castle'
     else if(id>=pickBase){
       talk.say((gpu||cpu).actors,id,room)
       dirty=true
@@ -625,6 +679,7 @@ window.addEventListener('keydown',e=>{
   if($('panel').open||e.target.tagName==='INPUT'||e.altKey||e.metaKey||e.ctrlKey)return
   if(e.key==='Escape' && document.body.classList.contains('flying')){stopFlight();return}
   if(showStart!==null)return
+  if(e.key==='Escape' && !street && tour.dismiss())return
   if(e.key==='Escape' && castle.current && castle.dismiss())return
   if(e.key==='Escape' && street){$('leave').click();return}
   if(flight)return
@@ -645,8 +700,13 @@ const sites=[[-28,12,22],[0,20,37],[28,11,22]]
 function placeLabels(){
   if(room)return
   if(street){houseSigns.position(homes,view);return}
-  if($('sites').hidden)return
+  if($('sites').hidden || tour.current)return
   const width=world.clientWidth,height=world.clientHeight
+  // On a tall phone the three signs would cover most of the island.
+  // Dock them together in the strip of sky below the waterfalls.
+  const dock=width<height*.79 && height>560
+  $('sites').classList.toggle('docked',dock)
+  if(dock)return
   const occupied=[]
   const sizes=markers.map(el=>[el.offsetWidth/2+8,el.offsetHeight+12])
   for(const i of [1,0,2]){
@@ -670,6 +730,14 @@ function tick(now){
   // Audio has its own clock and scheduler. A hidden tab needs no scene work.
   if(document.hidden)return
   const dt=Math.min(.09,(now-last)/1000)
+  if(excursion && showStart===null){
+    const {from,to,pull,start}=excursion
+    const t=paused?1:clamp((now-start)/(pull?1460:1130),0,1)
+    state=cameraPath(from,to,t)
+    state.zoom/=1+pull*Math.sin(t*Math.PI)**2
+    if(t===1)excursion=null
+    dirty=true
+  }
   if(flight){
     const t=paused?1:clamp((now-flight.start)/flight.duration,0,1)
     flight.progress=t
@@ -697,13 +765,17 @@ function tick(now){
   last=now
   if(!paused)time+=dt
   const light=clock.tick(now,paused)
+  if(tour.current==='students'&&showStart===null)light.fitting=true
   const climate=weather(now,light.hour,season,paused)
   if(dirty){
     const shift=room&&!castle.current&&!$('room-info').classList.contains('concealed')
     const portrait=w/h<1.08
     const cx=w*(shift&&!portrait?.33:.5)
     const cy=castle.current?h*.5:shift?(portrait?h*.398:h*.52):h*.5+base*1.4
-    view=camera(w,h,state.yaw-.22*approach,state.tilt,base*state.zoom*(1+.23*approach),cx,cy,state.focus)
+    const fit=tour.frame(w,h)
+    const unit=base*state.zoom*(1+.23*approach)
+    view=camera(w,h,state.yaw-.22*approach,state.tilt,fit?Math.min(unit,fit.unit):unit,
+      fit?.cx??cx,fit?.cy??cy,state.focus,view)
     placeLabels()
   }
   if(showStart!==null){
@@ -728,7 +800,7 @@ function tick(now){
   if(insidePiano)light.insidePiano=true
   if(room==='piano')light.recital=scoreTime
   const sceneTime=local
-  if(cpu && (dirty || now-lastCpu>(room?66:850))){
+  if(cpu && (dirty || now-lastCpu>(room?66:tour.current?100:850))){
     cpu.draw(view,light,climate,null,sceneTime)
     lastCpu=now
   }

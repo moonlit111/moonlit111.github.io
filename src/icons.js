@@ -1,5 +1,10 @@
 // Original bitmap glyphs. Each character encodes one square in a 16px icon.
 const art={
+  compass:['      g','    ggwwg','  ggobbboog',' gobbbbbwwog',' gobbbbwygbg','gobbbbwygbbog','gwbbbwyybbbw g','gobbrrebbbbog',' gbrrrbbbbog',' grrbbbbbbog','  googbbggg','    ggggg','      g'],
+  ribbon:['  rr       rr',' rerrr   rrrer','rewerrr rrereer','reeerryyyrrerer',' rrrrygwgyrrrr','   rrryyyrrr','   reerrrrer','  reerr rrer','  rerr   rerr',' rerr    reerr',' rr r    r rr'],
+  mill:['       wyy','       wyy','       wyy','ggggg  gy','owwwyg g','ogggggogggggg','      g gwwwwo','    yyw  ggggg','    yyw','    yyw','    ggg'],
+  balloon:['    yyyyy','  yrrewerry',' yrrrewerrry','yrwwrewerrwwy','yrwwrewerrwwy','yrwwrewerrwwy',' yrrrewerrry','  yrryw yrry','   ggwwwgg','   o     o','    o   o','    ggggg','    oyyyo','     ooo'],
+  beacon:['       y','      ygy','     ygggy','    ggggggg',' cc  gywyg  cc','     gywyg','    ggggggg','     btttb','     bwwwb','     bwwwb','    btttttb','    btttttb','   cwwrrrwwc',' ccccccccccccc'],
   cycle:['    ggggg','  gg     gg  g',' g         g g','g           gg','g         gggg','g     w','      w      g','gggg         g','gg          g','g g        g','g  gg    gg','     gggg'],
   cloud:['     ww','    wwww','   wwwwcc','  wwwwwwccw',' wwwwwwwcccc','wwwwwwwwccccc','wwwwwwccccccc','ccccccccccccb',' bbbbbbbbbbb'],
   rain:['     ww','    wccc','   wccccc','  wccccccbb',' wcccccccbbb','cccccccbbbbbb','bbbbbbbbbbbbb','','   c  c  c','  c  c  c','    c  c  c','   c  c  c'],

@@ -11,7 +11,7 @@
     // Pages gives all files in one deployment the same Last-Modified date.
     // Relative imports do not inherit their parent's query string.
     const build=Math.floor(Date.parse(document.lastModified)/1000)
-    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects escape flight gomoku grand grandAction greatHall ice icons illumination instruments interiors keyboard lots midi model orchestra ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers voices weather workshops'
+    const modules='activity actors app atmosphere audience audio beads campus castle castleMap castleNav chatter classrooms clock concert cues dialogue effects escape flight gomoku grand grandAction greatHall ice icons illumination instruments interiors islands keyboard lots midi model orchestra ornaments pages pelican pinball render residents rooms samples sceneCache seasons software songbook sound strategy street textures towers visibility visitor voices weather workshops'
     const imports={}
     for(const path of [...modules.split(' ').map(m=>'./src/'+m+'.js'),'./assets/spells.js']){
       imports[path]=path+'?v='+build
@@ -63,6 +63,20 @@
         <div id="audio-error" role="alert" hidden><span></span><button id="retry-audio">重试</button></div>
       </section>
     </header>
+    <nav id="excursions" aria-label="探索与装扮">
+      <div class="outing-bar">
+        <button id="island-return" class="frame" aria-label="返回学院全景" hidden>‹ 学院</button>
+        <button id="island-open" class="frame" data-icon="compass" aria-controls="island-list" aria-expanded="false"><span>外岛</span><i></i></button>
+        <button id="dress-open" class="frame" data-icon="ribbon" aria-controls="dress-list" aria-expanded="false">装扮<i></i></button>
+      </div>
+      <div id="island-list" class="frame" role="group" aria-label="前往外岛" hidden></div>
+      <div id="dress-list" class="frame" hidden>
+        <div class="dress-actions">
+          <button id="dress-default">恢复默认</button>
+          <button id="watch-students">近看学生 ›</button>
+        </div>
+      </div>
+    </nav>
     <nav id="sites" aria-label="探索学院">
       <a class="frame marker" data-icon="flask" href="#projects">项目工坊</a>
       <a class="frame marker" data-icon="hat" href="#castle">进入城堡</a>

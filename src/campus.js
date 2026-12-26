@@ -2,6 +2,99 @@ const {sin,cos,PI}=Math
 const sides=[-1,1],ink=0x342145,brass=0xc47837,gold=0xffc15a,stone=0xb48ba0
 const pane=0x65dffa,burgundy=0x96294c
 
+// Hang each set from the same fixing points. The clearance above the
+// stairway includes the students' open umbrellas, even at the lowest swag.
+export function festival({local,box,spar,face,cone},theme,season){
+  if(!theme)return
+  const bloom=[0xfa93b8,0xffca38,0xff7855,0x7acfff][season]
+  function pendant(x,y,z,size,n){
+    const point=(a,b,d=0)=>[x+size*a,y+size*b,z+d*size]
+    const shade=n%2?0xffdf86:pane
+    if(theme===1){
+      const count=n%2?4:5
+      for(let k=0;k<count*2;k++){
+        const pt=(u,d=0)=>{
+          const r=u%2?.202:.509,a=PI*u/count
+          return point(r*sin(a),r*cos(a),d)
+        }
+        for(const e of sides)face([point(0,0,e*.176),pt(k),pt(k+1)],shade,k%2?1:.887,2)
+      }
+      box(x,y-.71*size,z,.064,.366*size,.066,brass)
+      cone(x,y-.773*size,z,.012,.231*size,.134*size,shade,5,2)
+    }else if(theme===2){
+      for(let j=0;j<6;j++){
+        const a=j*PI/3,f=j%2?bloom:0xffe4ba
+        const petal=(u,r,d)=>point(sin(u)*r,cos(u)*r,d)
+        face([point(0,0),petal(a-.62,.387,-.136),petal(a,.608,.041),petal(a+.62,.387,-.136)],f)
+        face([point(0,0),petal(a-.62,.387,.136),petal(a,.608,.041),petal(a+.62,.387,.136)],f)
+      }
+      box(x,y-size*.131,z,size*.327,size*.328,size*.304,gold,2)
+    }else{
+      const c=[0xcd324f,0x22a995,0xffbd59,0x9255bf][n%4]
+      for(const e of sides){
+        face([point(-.415,.41),point(.415,.41),point(.318,-.327,.087*e),point(0,-.603,.13*e),point(-.318,-.327,.087*e)],c)
+        face([point(0,.256,.125*e),point(.17,.062,.125*e),point(0,-.216,.125*e),point(-.17,.062,.125*e)],0xffeaaf)
+      }
+      box(x,y+.343*size,z,.883*size,.071,.136,brass)
+    }
+  }
+  function garland(x,z,y,yaw,w,sag,n,size,poles=0){
+    local(x,z,yaw,()=>{
+      const knot=i=>[w*(i/n-.5),y-sag*(1-(2*i/n-1)**2),0]
+      for(let i=0;i<n;i++){
+        const left=knot(i),right=knot(i+1)
+        spar(left,right,.059,theme===2?0x287752:ink)
+        const u=(left[0]+right[0])*.5,h=(left[1]+right[1])*.5
+        const d=.648*size
+        box(u,h-d,0,.054,d+.046,.054,brass)
+        pendant(u,h-d,0,size,i)
+      }
+      if(poles)for(const e of sides){
+        const u=e*w/2
+        box(u,y-poles,0,.152,poles+.256,.153,ink)
+        box(u,y-poles,0,.323,.49,.324,brass)
+        cone(u,y+.188,0,.212,.462,.014,gold,6,2)
+      }
+    })
+  }
+  for(const e of sides){
+    // Between the turrets and on the outer parapets, clear of the side doors.
+    garland(7.81*e,36.681,12.53,e*.119,5.75,1.296,5,1.064)
+    for(const z of [14,29])garland(19*e,z-1.91,4.887,0,6,.48,5,.637)
+    garland(e*37.918,25.4,4.713,PI/2,9.38,1.02,7,1.083,4.78)
+  }
+  garland(0,25.184,6.426,0,9.193,1.11,7,.91,6.407)
+  garland(0,-1.716,3.896,0,3.61,.362,3,.618,3.864)
+  return pendant
+}
+
+export function outpost({box,local,cone,face},x,y,z,r,season){
+  const cap=season===3?0xd5eeff:gold,crown=r>5
+  const radius=r*(crown?.724:.619)
+  if(!crown){
+    cone(x,y,z,r*.69,.231,r*.627,stone,12,1)
+    cone(x,y+.229,z,r*.636,.079,r*.6,brass,12)
+    cone(x,y+.308,z,r*.602,.012,0,ink,12)
+    cone(x,y+.325,z,r*.442,.118,r*.403,0x289aa4,12)
+    cone(x,y+.443,z,r*.405,.01,0,pane,12,2)
+  }
+  const n=crown?22:8
+  for(let j=0;j<n;j++)local(x,z,j*PI*2/n,()=>{
+    if(crown){
+      if(j>=14&&j<19) return
+      box(0,y,-radius,.315,.656,.31,stone,1)
+      box(0,y+.654,-radius,.431,.115,.414,cap)
+      if(j%4===0)cone(0,y+.749,-radius,.191,.497,0,0xffdf8a,6,2)
+      if(j!==13)face([[-.04,y+.487,-radius],[.292*radius,y+.487,-radius*.958],
+        [.292*radius,y+.331,-radius*.958],[-.04,y+.331,-radius]],brass)
+    }else{
+      const z=-radius*.963
+      box(0,y+.14,z,.113,.694,.13,gold)
+      cone(0,y+.792,z,.172,.441,0,j%2?0xffe89d:pane,5,2)
+    }
+  })
+}
+
 export function hallTrim({beam,box,wall,face}){
   // The gable, clock and inner arch share the centreline of the great hall.
   for(const a of sides){
@@ -82,18 +175,18 @@ export function avenue({local,box,face,wall,cone,beam},season){
       }
     }
     for(let j=0;j<2;j++){
-      const z=5.56+j*16.31
-      box(a*4.476,.023,z,.102,4.728,.107,ink)
+      const z=5.86+j*16.01
+      box(a*4.476,.023,z,.102,5.248,.107,ink)
       box(a*4.476,.074,z,.373,.661,.35,brass)
-      box(a*4.476,4.612,z,.254,.177,.247,gold)
-      cone(a*4.476,4.782,z,.166,.449,.011,gold,6,2)
+      box(a*4.476,5.132,z,.254,.177,.247,gold)
+      cone(a*4.476,5.302,z,.166,.449,.011,gold,6,2)
       for(let i=0;i<8;i++){
-        const d=.56*i,y=u=>3.663+.0467*u*u
+        const d=.56*i,y=u=>4.183+.0467*u*u
         beam(a*d,y(d),a*(d+.56),y(d+.56),z,.038,ink)
         const x=a*(d+.282)
         if(i%2===0){
-          wall(x,y(d)-.231,z,.042,.301,ink)
-          box(x,y(d)-.363,z,.147,.219,.146,0xffd26c,2)
+          wall(x,y(x)-.231,z,.042,.301,ink)
+          box(x,y(x)-.363,z,.147,.219,.146,0xffd26c,2)
         }else{
           face([[x-.272,y(x-.272),z],[x+.272,y(x+.272),z],[x,y(x)-.663,z]],i===3?0xffc573:colors[season])
         }
@@ -156,7 +249,8 @@ export function campusLife({box,face},season,joint){
       const u=t*.158-i*.051
       const r=31+sin(2.43*i)*2.277
       const climb=Math.max(0,sin(u))
-      put(body,0,r*cos(u),16.52+2.693*sin(2*u)+.539*i+26*climb*climb,23+r*.73*sin(u),
+      // Climb early enough to clear the flagstaff on the west watchtower.
+      put(body,0,r*cos(u),16.52+2.693*sin(2*u)+.539*i+15*climb+11*climb*climb,23+r*.73*sin(u),
         Math.atan2(-sin(u),-.73*cos(u)),.081*cos(u*2),-.221,.787+i*.061)
       const beat=.21+.608*sin(8*t+i*2.172)*Math.max(.059,cos(u*5))
       wings.forEach((wing,j)=>put(wing,body,sides[j]*.07,.041,0,0,0,sides[j]*beat))

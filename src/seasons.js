@@ -71,8 +71,13 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
       })
     }else if(s===1){
       for(let j=0;j<24;j++){
-        const x=19*a+(rand()-.5)*3.9,z=6+rand()*29
+        let x=19*a+(rand()-.5)*3.9,z=6+rand()*29
         const r=.31+rand()*.41
+        // Keep the bridges and the oval swept by the paper boats clear.
+        if(z>11.35 && z<31.65){
+          if(z>19.21 && z<23.84)x=19*a+(x-19*a)*.086
+          else z=j%2?5.96+z%5.29:31.72+z%3.76
+        }
         cone(x,.16,z,r,.07,.02,0x589538,9)
         if(j%3===0)for(let k=0;k<6;k++)cone(x+.22*cos(k*PI/3),.2,z+.22*sin(k*PI/3),.17,.46,.06,0xff8ac8,6)
       }
@@ -89,8 +94,8 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
         const h=1+rand()*5.4
         cone(a*x,-h,z,.015,h+.18,.29,0xb0f2ff,6)
       }
-      for(const [x,z] of [[2.3,1],[5.43,-.81],[36.47,19.5],[23.88,36.64],[13,50]]){
-        const t=x===13?1+rand()*.68:.68+rand()*.315
+      for(const [x,z] of [[3.17,-.47],[5.43,-.81],[36.47,19.5],[23.88,36.64],[20,53.43]]){
+        const t=x===20?1+rand()*.68:.68+rand()*.315
         box(a*x,0,z,.43,t*3,.43,0x613144)
         for(let j=0;j<3;j++){
           const r=t*(1.64-j*.29)

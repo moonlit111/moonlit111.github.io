@@ -55,7 +55,8 @@ function furnish(id,g,rig){
   function ring(x,y,z,r,d,col,flat=false,mat=0,n=48){
     for(let j=0;j<n;j++){
       let pt=(i,k)=>flat?[x+cos(i*tau/n)*k,y,z+sin(i*tau/n)*k]:[x+cos(i*tau/n)*k,y+sin(i*tau/n)*k,z]
-      face([pt(j,r),pt(j+1,r),pt(j+1,r-d),pt(j,r-d)],col,1,mat)
+      if(d===r)face([pt(j,r),pt(j+1,r),[x,y,z]],col,1,mat)
+      else face([pt(j,r),pt(j+1,r),pt(j+1,r-d),pt(j,r-d)],col,1,mat)
     }
   }
   function star(x,y,z,r,col=pale,flat=false,mat=2,tips=4){

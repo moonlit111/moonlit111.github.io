@@ -1,4 +1,4 @@
-import {city} from './model.js'
+import {city,rideCapacity} from './model.js'
 import {camera} from './render.js'
 
 const mix=(a,b,t)=>a+(b-a)*t
@@ -9,9 +9,10 @@ function step(x){
 
 // Rotate the actual spire, its dormers, pennant and underside about the
 // left-hand hinge. Use the resting vertices each frame to avoid drift.
-export function moveLid({rest,pivot},angle){
+export function moveLid({rest,pivot},angle,scratch){
   if(!angle)return rest
-  const result=rest.slice(),c=Math.cos(angle),s=Math.sin(angle)
+  const result=scratch??rest.slice()
+  const c=Math.cos(angle),s=Math.sin(angle)
   for(let i=0;i<rest.length;i+=7){
     const x=rest[i]-pivot[0],y=rest[i+1]-pivot[1]
     result[i]=pivot[0]+x*c-y*s
@@ -32,7 +33,8 @@ export function launch(t,normal,lid,canvas){
   const view=camera(w,h,yaw,tilt,scale,w*.5,h*.5,focus)
   const open=step((t-1.3)/.87),shut=step((t-4.18)/1.04)
   const angle=(open-shut)*1.795+.115*Math.sin((t-1.82)*9)*step((t-1.82)/.31)*(1-step((t-2.12)/.59))
-  const roof=moveLid(lid,angle)
+  if(angle)lid.rotated??=lid.rest.slice()
+  const roof=moveLid(lid,angle,lid.rotated)
   const lift=step((t-2.22)/1.62),near=step((t-3.37)/1.83),away=step((t-5.96)/2.16)
   const ctx=canvas.getContext('2d')
   ctx.clearRect(0,0,canvas.width,canvas.height)
@@ -53,7 +55,8 @@ export function launch(t,normal,lid,canvas){
   if(t>2.2 && t<8.15){
     // The troupe crosses the mouth at its original size, then flies forward
     // and grows into the foreground before banking into the distance.
-    ride=city(0,null,{t,lift}).mesh
+    lid.ride??=new Float32Array(rideCapacity)
+    ride=city(0,null,{t,lift,buffer:lid.ride}).mesh
     const size=mix(.49,Math.min(w/14.5,h/11.4)/scale,near)*(1-.83*away)
     const xScreen=mix(mx+.35*scale,w*(.526+.034*(t-5.55)+.5*away),near)
     const yScreen=mix(my+(1.92-6.62*lift)*scale,h*(.51-.74*away),near)+Math.sin(t*4)*scale*.129

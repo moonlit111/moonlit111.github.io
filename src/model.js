@@ -1,17 +1,41 @@
 import {floorContacts} from './illumination.js'
 import {projectLots,escapeLot,waterside,turrets,stalls} from './lots.js'
 import {shopTrim,clockTrim,brassKey} from './ornaments.js'
-import {hallTrim,roofTrim,avenue,towpaths,bayTrim} from './campus.js'
+import {hallTrim,roofTrim,avenue,towpaths,bayTrim,festival,outpost} from './campus.js'
 import {actorBase,cast} from './actors.js'
 import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
 import {installSeason} from './seasons.js'
+import {archipelago,tendrils} from './islands.js'
 import {makeRoom} from './rooms.js'
 import {castleRooms,castleScale,castleEntrance} from './castleMap.js'
 import {makeCastle} from './castle.js'
 
+// Use exactly the same vertex for the start and end of each circular strip.
+// All the cone sections with this many sides share the same angles.
+const rings=new Map()
+function ring(n){
+  if(!rings.has(n)){
+    rings.set(n,Array.from({length:n},(_,i)=>{
+      const a=Math.PI*2*(i-.5)/n
+      return [Math.sin(a),-Math.cos(a),.64+.48*Math.max(0,Math.cos(a-1))+.3*Math.abs(Math.sin(a))]
+    }))
+  }
+  return rings.get(n)
+}
+
+// Keep the replaceable outdoor cast and the flight staging area separate
+// from the static upload. Sizes are in vertices and floats respectively.
+export const castCapacity=65536,rideCapacity=640000
+export function castMesh(season,outfit){
+  return build(season,null,null,outfit,true).mesh
+}
+export function city(season,room=null,ride=null,outfit={}){
+  return build(season,room,ride,outfit,false)
+}
+
 // The avenue runs along +Z. One unit is about one metre.
-export function city(season,room=null,ride=null) {
+function build(season,room,ride,outfit,castOnly){
   const castle=Object.hasOwn(castleRooms,room)
   const contacts=castle?floorContacts(56,-28,-28):room?floorContacts():null
   let cursor=0,building=0
@@ -21,7 +45,17 @@ export function city(season,room=null,ride=null) {
   const rand = () => (seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296
   const pick = a => a[Math.floor(rand()*a.length)]
   const {sin,cos,PI}=Math, tau=2*PI
-  const vertices=new Float32Array(ride?640000:castle&&room!=='office'?4600000:room?680000:4300000), smoke=[]
+  const capacity=castOnly?castCapacity*7:ride?rideCapacity:castle&&room!=='office'?4600000:room?680000:4900000
+  const smoke=[]
+  let vertices=ride?.buffer??new Float32Array(capacity)
+  function finish(data){
+    if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
+    data.mesh=vertices.subarray(0,cursor)
+    // Animation callbacks retain the modelling scope. Only the caller
+    // needs the vertex store after construction (until upload on WebGL).
+    vertices=null
+    return data
+  }
   const ink=0x18152d, wood=0x462641, stone=0x99809a, rim=0xa87369, gold=0xffbb58
   const slate=0x343376, roof=0x5355b3, snow=season===3
   const leafColors=[[0xf08db0,0xffbbcd,0xad4f90],[0x3e986e,0x82c956,0x1b5b65],
@@ -62,44 +96,72 @@ export function city(season,room=null,ride=null) {
     return source
   }
   // Material ids 1 masonry, 2 emissive, 3 slate, 4 road, 5 foliage, 6 timber.
+  function vertex(q,r,g,b,m){
+    vertices[cursor++]=q[0];vertices[cursor++]=q[1];vertices[cursor++]=q[2]
+    vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m
+  }
   function face(p,col,k=1,m=0){
     const r=(col>>16)*k,g=(col>>8&255)*k,b=(col&255)*k
-    // Joint meshes use their own local axes. The root pose applies the room scale.
-    const points=room && m>=actorBase?p:p.map(([x,y,z])=>world(x,y,z))
+    // Joint meshes are authored about the joint origin. Transform a shared
+    // corner once, without allocating point and triangle lists for each fan.
+    const joint=m>=actorBase,code=joint?m:m+building*100
+    const a=joint?p[0]:world(...p[0])
+    let prev=joint?p[1]:world(...p[1])
     for(let i=2;i<p.length;i++){
-      for(const q of [points[0],points[i-1],points[i]]){
-        vertices[cursor++]=q[0];vertices[cursor++]=q[1];vertices[cursor++]=q[2]
-        vertices[cursor++]=r;vertices[cursor++]=g;vertices[cursor++]=b;vertices[cursor++]=m>=actorBase?m:m+building*100
-      }
+      const next=joint?p[i]:world(...p[i])
+      vertex(a,r,g,b,code)
+      vertex(prev,r,g,b,code)
+      vertex(next,r,g,b,code)
+      prev=next
     }
   }
   function wall(x,y,z,w,h,col,k=1,m=0){
     face([[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y+h,z],[x-w/2,y+h,z]],col,k,m)
   }
-  function box(x,y,z,w,h,d,col,m=0){
+  function box(x,y,z,w,h,d,col,m=0,hidden=0){
     if(contacts && m<actorBase && y>=0 && y<1.58 && y+h>.12 && h>.055)
       contact(x,y,z,w,d)
     let l=x-w/2,r=x+w/2,a=z-d/2,b=z+d/2,t=y+h
-    wall(x,y,a,w,h,col,.88,m)
-    wall(x,y,b,w,h,col,.7,m)
-    face([[r,y,a],[r,y,b],[r,t,b],[r,t,a]],col,1.1,m)
-    face([[l,y,a],[l,y,b],[l,t,b],[l,t,a]],col,.64,m)
-    face([[l,t,a],[r,t,a],[r,t,b],[l,t,b]],col,1.38,m)
-    if(y>3||m>=actorBase)face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
+    if(!(hidden&1))wall(x,y,a,w,h,col,.88,m)
+    if(!(hidden&2))wall(x,y,b,w,h,col,.7,m)
+    if(!(hidden&4))face([[r,y,a],[r,y,b],[r,t,b],[r,t,a]],col,1.1,m)
+    if(!(hidden&8))face([[l,y,a],[l,y,b],[l,t,b],[l,t,a]],col,.64,m)
+    if(!(hidden&16))face([[l,t,a],[r,t,a],[r,t,b],[l,t,b]],col,1.38,m)
+    if(!(hidden&32)&&(y>3||m>=actorBase))face([[l,y,a],[r,y,a],[r,y,b],[l,y,b]],col,.42,m)
   }
   // Polygonal towers and swept spires, with highlights along the facets.
   function cone(x,y,z,r,h,rt,col,n=10,m=0){
     if(contacts && m<actorBase && y>=0 && y<.21 && h>.12)
       contact(x,y,z,1.66*r,1.66*r)
+    const circle=ring(n),bottom=Math.abs(r)<1e-9,top=Math.abs(rt)<1e-9
+    const pt=(i,r,h)=>[x+circle[i][0]*r,y+h,z+circle[i][1]*r]
+    // A cone tip or the centre of a disc has only one corner, not a
+    // collapsed second edge. This also handles the poles of round ornaments.
+    let a=pt(0,r,0),b=pt(0,rt,h)
     for(let i=0;i<n;i++){
-      let a=tau*(i-.5)/n,b=a+tau/n
-      const pt=(f,r,dy)=>[x+sin(f)*r,y+dy,z-cos(f)*r]
-      face([pt(a,r,0),pt(b,r,0),pt(b,rt,h),pt(a,rt,h)],col,.64+.48*Math.max(0,cos(a-1))+.3*Math.abs(sin(a)),m)
+      const j=(i+1)%n,u=bottom?a:pt(j,r,0),v=top?b:pt(j,rt,h)
+      face(bottom?[a,v,b]:top?[a,u,b]:[a,u,v,b],col,circle[i][2],m)
+      a=u;b=v
     }
   }
   function beam(x1,y1,x2,y2,z,w,col){
     const d=w/Math.hypot(y2-y1,x2-x1)/2,a=d*(y1-y2),b=d*(x2-x1)
     face([[x1+a,y1+b,z],[x2+a,y2+b,z],[x2-a,y2-b,z],[x1-a,y1-b,z]],col)
+  }
+  // A square spar between arbitrary 3D points. Unlike the flat trim on
+  // a facade the branches and suspension cables must work in side views.
+  function spar(a,b,w,col,m=0){
+    const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],r=Math.hypot(x,z),d=Math.hypot(r,y)
+    const u=r?z/r:1,v=r?-x/r:0
+    const point=(p,s,t)=>[p[0]+w*.5*(s*u+t*v*y/d),p[1]+w*.5*t*r/d,p[2]+w*.5*(s*v-t*u*y/d)]
+    const corners=[[1,1],[1,-1],[-1,-1],[-1,1]]
+    const start=corners.map(([s,t])=>point(a,s,t)),end=corners.map(([s,t])=>point(b,s,t))
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4
+      face([start[i],start[j],end[j],end[i]],col,[.84,.65,1,1.17][i],m)
+    }
+    face(start,col,.74,m)
+    face(end,col,.98,m)
   }
   function hand(x,y,z,len,width,m){
     // Local to the great hall. The rotation axis is its golden boss.
@@ -110,8 +172,16 @@ export function city(season,room=null,ride=null) {
     const r=w/2,t=y+h
     return [[x-r,y,z],[x+r,y,z],[x+r,t-w*.69,z],[x+r*.69,t-w*.32,z],[x,t,z],[x-r*.69,t-w*.32,z],[x-r,t-w*.69,z]]
   }
-  function arch(x,y,z,w,h,col,m=0){
-    face(archProfile(x,y,z,w,h),col,1,m)
+  function arch(x,y,z,w,h,col,m=0,depth=0){
+    const edge=archProfile(x,y,z,w,h)
+    face(edge,col,1,m)
+    if(depth){
+      const back=archProfile(x,y,z+depth,w,h)
+      for(let i=0;i<edge.length;i++){
+        const j=(i+1)%edge.length
+        face([edge[i],edge[j],back[j],back[i]],col,.73,m)
+      }
+    }
   }
   function entrance(){
     // Join successive pointed arches all the way back to the recessed glass.
@@ -187,6 +257,13 @@ export function city(season,room=null,ride=null) {
   function tower(x,z,y,r,h,sp,flag=false,opening=false){
     local(x,z,0,()=>{
       const n=r<1.6?8:12
+      // The rear keeps extend beyond the raised courtyard. Continue their
+      // plinths down to the grass, including the ones raised by a storey.
+      if(scale===.71 && z>=81){
+        cone(0,-4.08,0,r*1.24,4.08+y,r*1.15,0x705979,n,1)
+        cone(0,-4.08,0,r*1.31,.54,r*1.28,0x544563,n,1)
+        cone(0,y-.34,0,r*1.19,.37,r*1.19,rim,n)
+      }
       cone(0,y,0,r,h,r,stone,n,1)
       cone(0,y+h-.7,0,r,.6,r*1.18,ink,n)
       cone(0,y+h-.25,0,r*1.18,.34,r*1.18,rim,n)
@@ -415,33 +492,60 @@ export function city(season,room=null,ride=null) {
     })
   }
   function tree(x,z,h){
-    const f=h/5.6
+    const f=h/5.6,leaves=[]
+    function leaf(x,y,z,w,h,d,color){
+      leaves.push({x,y,z,w,h,d,color,l:x-w/2,r:x+w/2,front:z-d/2,back:z+d/2,top:y+h})
+    }
     cone(x,0,z,.25*f,h*.73,.094,wood,5)
     for(let i=0;i<6;i++){
       const dx=(rand()-.5)*3.2*f,dz=(rand()-.5)*2.8*f,dy=h+rand()*1.7*f-.72*Math.abs(dx)
-      beam(x,2*f,x+dx,dy,z+dz,.17*f,wood)
+      spar([x,2*f,z],[x+dx,dy,z+dz],.17*f,wood)
       for(let j=0;j<6;j++){
         let u=rand()*2-1,v=rand()*1.85-1
         let r=(1.03+rand()*.84)*f
         if(j%2===0){
           const tip=u>0?1:-1
-          box(x+dx+u*f+tip*r*.45,dy+v*f+.23*r,z+dz+.31*r,.56*r,.46*r,.53*r,leafColors[v>.12?1:0],5)
+          leaf(x+dx+u*f+tip*r*.45,dy+v*f+.23*r,z+dz+.31*r,.56*r,.46*r,.53*r,leafColors[v>.12?1:0])
         }
         const bx=x+dx+u*f,by=dy+v*f,bz=z+dz+(rand()-.5)*f
-        box(bx,by,bz,r,r*.79,r,leafColors[v>.4?1:v<-.46?2:0],5)
+        leaf(bx,by,bz,r,r*.79,r,leafColors[v>.4?1:v<-.46?2:0])
         if(j===2 || j===4){
           const side=u<0?-1:1
           // Stagger the outer leaf edges and break up the flat crown.
-          box(bx+side*.393*r,by+.61*r,bz-.34*r,.433*r,.343*r,.414*r,leafColors[v>0?1:0],5)
-          box(bx+side*.285*r,by+.083*r,bz-.52*r,.236*r,.238*r,.28*r,leafColors[2],5)
+          leaf(bx+side*.393*r,by+.61*r,bz-.34*r,.433*r,.343*r,.414*r,leafColors[v>0?1:0])
+          leaf(bx+side*.285*r,by+.083*r,bz-.52*r,.236*r,.238*r,.28*r,leafColors[2])
         }
       }
     }
+    // Discard a face only when its whole rectangle is inside a larger
+    // tuft of the same crown. Partial overlaps keep their original edges.
+    for(const a of leaves){
+      let hidden=0
+      for(const b of leaves){
+        // Low blocks have open undersides, visible from the mirror.
+        if(b===a||b.y<=3||b.l>=a.r||b.r<=a.l||b.y>=a.top||b.top<=a.y||b.front>=a.back||b.back<=a.front)continue
+        const x=b.l<a.l&&b.r>a.r,y=b.y<a.y&&b.top>a.top,z=b.front<a.front&&b.back>a.back
+        if(x&&y)hidden|=(b.front<a.front?1:0)|(b.back>a.back?2:0)
+        if(y&&z)hidden|=(b.r>a.r?4:0)|(b.l<a.l?8:0)
+        if(x&&z)hidden|=(b.top>a.top?16:0)|(b.y<a.y?32:0)
+        if(hidden===63)break
+      }
+      box(a.x,a.y,a.z,a.w,a.h,a.d,a.color,5,hidden)
+    }
+  }
+  function outdoorCast(){
+    const start=cursor
+    const actors=cast(season,{box,cone,face,spar},outfit)
+    if(cursor-start>castCapacity*7)throw Error('Cast vertex capacity exceeded')
+    return actors
+  }
+  if(castOnly){
+    outdoorCast()
+    return finish({})
   }
   if(ride){
     makeRide(ride,{box,cone,beam,face,local})
-    if(cursor>vertices.length)throw Error("Ride capacity exceeded")
-    return {mesh:vertices.subarray(0,cursor)}
+    return finish({})
   }
   // Give a moving prop separate joints for solid, emissive and lacquered
   // surfaces around its pivot in room coordinates.
@@ -483,15 +587,15 @@ export function city(season,room=null,ride=null) {
     oz=3.25
     const build=castle?makeCastle:makeRoom
     const actors=build(room,{box,cone,arch,wall,local,face,beam,rand,pick,light,interactive,articulated,section,season},scale,oz*scale)
-    if(cursor>vertices.length)throw Error('Room vertex capacity exceeded')
-    return {mesh:vertices.subarray(0,cursor),homes,actors,lights,contacts:contacts.data}
+    return finish({homes,actors,lights,contacts:contacts.data})
   }
   // Great hall, flanking keeps, distant bell towers.
   scale=.71;dy=2.8
   local(0,37/scale-69,0,()=>{
+  // Stagger the west spire in depth to clear the full sweep of the hatch.
   for(const a of [[-18,88,0,2.1,23,14,true],[-12,81,1,3.7,23,11],
-    [-7,92,0,2.8,26,13],[1,92,1,4.1,32,14,true,true],[7,87,0,2.2,24,12],[13,86,0,3.6,20,11,true],
-    [20,89,1,3.3,25,12]]) tower(...a)
+    [-5.46,85.28,0,2.8,26,13],[1,92,1,4.1,32,14,true,true],[7,87,0,2.2,24,12],[13,86,0,3.6,20,11,true],
+    [20,91.66,1,3.3,25,12]]) tower(...a)
   box(0,0,77,34,14,9,stone,1)
   box(0,1,74,12,19,9,0x67507a,1)
   face([[-6,20,69.5],[6,20,69.5],[0,28,69.5]],stone,1,1)
@@ -528,6 +632,12 @@ export function city(season,room=null,ride=null) {
   scale=1;dy=0
 
   const grass=[0x658362,0x378564,0xb16d36,0xb7d5f7][season]
+  function level(x,y,z,draw){
+    const floor=dy
+    dy+=y
+    local(x,z,0,draw)
+    dy=floor
+  }
   // Rock strata, curtain walls and hanging crystals around the island.
   function island(x,z,w,d,y,deep){
     const main=w>20,n=main?80:19
@@ -543,7 +653,12 @@ export function city(season,room=null,ride=null) {
         return main?1+lip*Math.max(-.043,relief+.082):1+.91*relief
       })
       const pt=(i,r,h)=>{
-        let t=tau*i/n,k=contour[i%n]
+        if(!r)return [0,y+h,0]
+        const t=tau*(i%n)/n
+        // The front rail and the rear keep need a full ledge. Preserve
+        // the erosion seed, canal lips and clear span below the footbridge.
+        const support=!main?0:cos(t)<-.96?1.052:cos(t)>.91?1:0
+        const k=Math.max(contour[i%n],support)
         const depth=h<-.9?h*(.76+.18*sin(5*t)+.17*cos(3*t)+.28*k):h
         return [sin(t)*w*r*k,y+depth,-cos(t)*d*r*k]
       }
@@ -552,13 +667,24 @@ export function city(season,room=null,ride=null) {
         face([[0,y,0],pt(i,1,0),pt(i+1,1,0)],grass,1,5)
         for(const [a,b,u,v,t] of [[1,1,0,-.8,grass],[1,.85,-.8,-deep*.52,0x422f5b],
           [.85,.39,-deep*.52,-deep*.85,0x2d2550],[.39,0,-deep*.85,-deep,0x231e44]]){
-          face([pt(i,a,u),pt(i+1,a,u),pt(i+1,b,v),pt(i,b,v)],t,f,1)
+          const band=[pt(i,a,u),pt(i+1,a,u),pt(i+1,b,v)]
+          if(b)band.push(pt(i,b,v))
+          face(band,t,f,1)
         }
         let [xx,,zz]=pt(i,.935,0)
         const r=w*(2.94/n)
-        cone(xx,y-deep*(.6+rand()*.65),zz,.02,deep*.48,r,pick([0x3b2959,0x513666,0x272047]),6,1)
-        cone(xx,y-deep*.7,zz,r*.45,deep*.67,r*1.6,pick([0x452a5a,0x372451,0x4a365e]),6,1)
+        const tip=deep*(.6+rand()*.65)
+        cone(xx,y-tip,zz,0,Math.max(deep*.48,tip-deep*.65),r,pick([0x3b2959,0x513666,0x272047]),6,1)
+        const rock=pick([0x452a5a,0x372451,0x4a365e])
+        cone(xx,y-deep*.7,zz,r*.45,deep*.67,r*1.6,rock,6,1)
+        cone(xx,y-deep*.03,zz,r*1.6,0,0,rock,6,1)
         if(i%5===0)crystal(xx*1.075,y-deep*.41,zz*1.075,r*.54)
+        if(i%(main?4:6)===2 && (!main || Math.abs(Math.abs(xx)-19)>5)){
+          const [u,,v]=pt(i,1,0),d=Math.hypot(xx,zz)
+          const tx=xx+r*1.582*xx/d,tz=zz+r*1.582*zz/d
+          spar([u*.972,y+.054,v*.972],[tx,y-deep*.016,tz],.139,0x44804a,5)
+          tendrils({box,spar},tx,y-deep*.016,tz,season,i)
+        }
         if(main && contour[i]>1.065){
           const [sx,,sz]=pt(i,.96,0)
           const b=1.6+rand()*1.25, height=rand()*2.2
@@ -593,7 +719,7 @@ export function city(season,room=null,ride=null) {
     lamp(a*5,25.9,1.1)
     const [tx,tz,tr]=turrets[0]
     tower(a*tx,tz,0,tr,13,9,true)
-    tower(a*15.35,49,0,1.85,10,7)
+    tower(a*16.34,48.76,0,1.85,10,7)
     for(let j=0;j<3;j++){
       box(a*16.8,3,38+j*4,1.3,2,3.6,stone,1)
       lamp(a*16.8,38+j*4,5)
@@ -654,11 +780,14 @@ export function city(season,room=null,ride=null) {
     shop(offset+1,5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
     shop(offset+2,6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
     shop(offset+3,6.3,0xfca35b,a<0?0xad4636:0x623668,3)
-    for(const [x,z,h] of [[3.89,3.82,2.86],[15.94,5.36,2.02],[16,10.32,1.85],[16,20.72,1.95],[22.87,8.35,4.27],[23.87,10.43,2.58],
-      [35.731,16.33,3.36],[35.4,26,4.41],[35,32,5],[34.65,37,6],[29.28,41.24,4.53],[18,46,2.74],[9,53,5],[4,53,4],[5.12,20.25,1.91]]){
+    for(const [x,z,h] of [[4.61,3.52,2.21],[15.94,5.36,2.02],[16,10.32,1.85],[16,20.72,1.95],[22.87,8.35,4.27],[23.87,10.43,2.58],
+      [35.731,16.33,3.36],[35.4,26,4.41],[36,32,5],[36.54,37,5.37],[29.28,41.24,4.53],
+      [20.36,49.24,3.14],[10.13,55.54,3.31],[a<0?7.49:5.39,56.29,2.76],[5.12,20.25,1.91]]){
       tree(a*x,z,h*(.84+.3*rand()))
     }
-    for(let z of [1.765,10.8,18,22.657,36])lamp(a*4.7,z,z===36?3.2:0)
+    for(let z of [1.765,18,22.657])lamp(a*4.7,z)
+    lamp(a*5.638,10.27,.087)
+    lamp(a*6.7,35.34,3.2)
     // Keep the walkways lit without burying lanterns in the shops.
     for(const z of [7.28,32.36])lamp(a*6.23,z)
     for(let i=0;i<48;i++){
@@ -684,7 +813,7 @@ export function city(season,room=null,ride=null) {
   }
   box(0,-.15,13,12,.19,30,stone,4)
   for(const a of [-1,1]){
-    box(a*26,-.1,21,10,.16,4,stone,4)
+    box(a*26,-.1,20.655,10,.16,4.69,stone,4)
   }
   // Market terraces. Timber stands with striped cloth and individual wares.
   function stall(x,z,yaw,accent){
@@ -768,13 +897,14 @@ export function city(season,room=null,ride=null) {
   })
   crystal(0,3.65,13,.72)
   // Small floating observatories around the main island.
-  for(const [x,z,y,r] of [[-48,39,7,6],[48,41,9,5.2],[42,2,3,3.2],[-38,-1,1,2.6]]){
+  for(const [x,z,y,r] of [[-52.3,39,7,6],[49.6,41,9,5.2],[42,2,3,3.2],[-38,-1,1,2.6]]){
     island(x,z,r,r*.86,y,r*1.54)
     if(r>5){
       tower(x,z,y,1.85,6.6,6,true)
-      tower(x-2.73,z-1,y,1,4,4)
-      crystal(x+2.9,y+1,z-1,1)
+      tower(x-3.166,z-.881,y,1,4,4)
+      crystal(x+2.723,y+1.931,z-.73,.86)
     }else crystal(x,y+3,z,1.25)
+    outpost({box,local,cone,face},x,y,z,r,season)
   }
   // Armillary rings built from small brass bars, with orbiting star stones.
   function armillary(x,y,z,r){
@@ -825,8 +955,10 @@ export function city(season,room=null,ride=null) {
     }
   }
   shop(8,6.61,0xf2bd7a,0x15756b,5)
-  const actors=cast(season,{box,cone,face})
-  if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
+  const pendant=festival({local,box,spar,face,cone},outfit.trim??1,season)
+  seed=421
+  archipelago({local,island,level,box,cone,face,beam,light,spar,interactive,arch,wall,pendant},season)
+  const actors=outdoorCast()
   lid.rest=vertices.slice(lid.start,lid.end)
-  return {mesh:vertices.subarray(0,cursor),homes,smoke,lid,actors,lights}
+  return finish({homes,smoke,lid,actors,lights})
 }

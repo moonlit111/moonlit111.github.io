@@ -1,28 +1,28 @@
 import {actorBase} from './actors.js'
+import {castCapacity,rideCapacity} from './model.js'
+import {chunks,packVertices,submitter} from './visibility.js'
 
-// Keep the model's original vertex order (including the hinged tower), and
-// make two draw ranges for a stationary view. Actors come last in both scenes.
+// Group triangles by pass while preserving order within each pass.
+// Joints come last, including any animated furnishings in the rooms.
 export function layers(mesh){
   const indices=new Uint32Array(mesh.length/7)
-  const moving=[],actors=[]
-  let fixed=0
-  for(let i=0;i<indices.length;i+=3){
-    const material=mesh[i*7+6],k=material%100
-    if(material>=actorBase)actors.push(i)
-    else if(k===2 || k===4 || (k>=7 && k<=19) || k===26 || k===28 || (k>=42 && k<=46))moving.push(i)
-    else{
-      indices[fixed++]=i
-      indices[fixed++]=i+1
-      indices[fixed++]=i+2
-    }
+  const types=new Uint8Array(indices.length/3)
+  const offsets=[0,0,0]
+  for(let i=0;i<types.length;i++){
+    const material=mesh[i*21+6],k=material%100
+    const animated=k===2 || k===4 || (k>=7 && k<=19) || k===26 || k===28 || (k>=42 && k<=46)
+    const type=material>=actorBase?2:animated?1:0
+    types[i]=type
+    offsets[type]+=3
   }
-  let end=fixed
-  for(const list of [moving,actors])for(const i of list){
-    indices[end++]=i
-    indices[end++]=i+1
-    indices[end++]=i+2
+  const fixed=offsets[0],firstJoint=fixed+offsets[1]
+  offsets[0]=0;offsets[1]=fixed;offsets[2]=firstJoint
+  for(let i=0;i<types.length;i++){
+    const group=types[i],start=offsets[group],p=i*3
+    indices[start]=p;indices[start+1]=p+1;indices[start+2]=p+2
+    offsets[group]+=3
   }
-  return {indices,fixed,firstJoint:end-actors.length*3}
+  return {indices,fixed,firstJoint}
 }
 
 // Find the two canals, basin and wet paving directly from the model. Their
@@ -114,20 +114,60 @@ export function sceneryIndices(mesh,fixed){
   return {indices,ends,count,solid}
 }
 
-export function sceneryBuffers(gl,mesh,fixed){
-  const elementBuffer=gl.createBuffer()
-  const {indices,ends,count,solid}=sceneryIndices(mesh,fixed)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elementBuffer)
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
-  return {elementBuffer,prepass(){
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elementBuffer)
-    gl.drawElements(gl.TRIANGLES,solid,gl.UNSIGNED_INT,count*4)
-  },reflect(unit){
+// Build the visibility bounds before the in-place upload compaction. All
+// ranges share one element buffer, including depth and reflection passes.
+export function uploadScene(gl,mesh,lid){
+  const {indices,fixed,firstJoint}=layers(mesh)
+  const extra=lid?sceneryIndices(mesh,indices.subarray(0,fixed)):null
+  const count=indices.length
+  // Outdoor joints are a contiguous tail. Reserve space for every hat and
+  // uniform so an outfit change never moves the mirror, lid or flight data.
+  const extraStart=lid?firstJoint+castCapacity:count
+  function submit(source,start,end,limit,offset=0){
+    const groups=chunks(mesh,source,start,end,limit)
+    if(offset)for(const group of groups){group.start+=offset;group.end+=offset}
+    return submitter(gl,groups)
+  }
+  const opaque=submit(indices,0,fixed,112)
+  const moving=submit(indices,fixed,firstJoint,40)
+  const animated=submit(indices,firstJoint,count)
+  const depth=extra&&submit(extra.indices,extra.count,extra.indices.length,48,extraStart)
+  const mirror=extra&&submit(extra.indices,0,extra.count,48,extraStart)
+  const {vertices,mapping}=packVertices(mesh,lid)
+  const castOffset=lid?mapping[firstJoint]:0
+  const rideOffset=lid?castOffset+castCapacity:vertices.length/7
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,(extraStart+(extra?.indices.length??0))*4,gl.STATIC_DRAW)
+  const write=(list,offset)=>{
+    for(let i=0;i<list.length;i++)list[i]=mapping[list[i]]
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,offset*4,list)
+  }
+  write(indices,0)
+  if(extra)write(extra.indices,extraStart)
+  gl.bufferData(gl.ARRAY_BUFFER,rideOffset*28+(lid?rideCapacity*4:0),gl.DYNAMIC_DRAW)
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices)
+  return {firstJoint,castOffset,roofOffset:lid?mapping[lid.start/7]*28:0,rideOffset,
+    opaque,moving,animated,depth,reflect:extra&&reflectionPass(mirror,extraStart,extra.ends)}
+}
+
+// Separate scope so a persistent draw callback never retains the temporary
+// vertex data or the remapping table used by the upload helpers above.
+function reflectionPass(mirror,start,ends){
+  return (view,rects)=>{
+    const unit=view.unit*.5
     let i=0
     while(areas[i]*unit*unit>.25)i++
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elementBuffer)
-    gl.drawElements(gl.TRIANGLES,ends[i],gl.UNSIGNED_INT,0)
-  }}
+    mirror(view,null,rects,start+ends[i])
+  }
+}
+
+export function uploadCast(gl,scene,mesh){
+  const batches=chunks(mesh)
+  for(const batch of batches){batch.start+=scene.firstJoint;batch.end+=scene.firstJoint}
+  const {vertices,mapping}=packVertices(mesh)
+  for(let i=0;i<mapping.length;i++)mapping[i]+=scene.castOffset
+  gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,scene.firstJoint*4,mapping)
+  gl.bufferSubData(gl.ARRAY_BUFFER,scene.castOffset*28,vertices)
+  scene.animated=submitter(gl,batches)
 }
 
 // Cache the opaque scenery, picking attachment and depth together. A blit
