@@ -344,7 +344,7 @@ void main(){
     float side=smoothstep(14.,21.,abs(p.x))+smoothstep(32.,39.,p.z)+smoothstep(2.,9.,-p.z);
     if(houseId==0)c=mix(c,vec3(25,21,55),street*min(.66,side*.6));
   }
-  int targetId=!inside && kind==42?9:houseId==${cutaway}?0:houseId;
+  int targetId=houseId==${cutaway}?0:houseId;
   if(houseId>0 && (inside||houseId<16) && houseId==selected)c=c*1.17+vec3(46,27,6);
   bool lit=luminous || kind==28 || kind==29 || kind==9 || kind==19 || kind==26;
   // The blue channel distinguishes water, ice and visible emitters.

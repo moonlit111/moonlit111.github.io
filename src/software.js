@@ -45,7 +45,7 @@ export function software(canvas){
     for(const m of show?.ride?[mesh,show.ride]:[mesh])for(let i=0;i<m.length;i+=21){
       const joint=m[i+6]>=actorBase?(m[i+6]-actorBase)*16:-1
       const k=joint>=0?48:m[i+6]%100
-      const code=joint>=0?poses[joint+12]:!inside&&k===42?9:Math.floor(m[i+6]/100)
+      const code=joint>=0?poses[joint+12]:Math.floor(m[i+6]/100)
       const clip=code===cutaway?near:-Infinity
       if(k===31 && m[i+1]<show.cut)continue
       for(let j=0;j<3;j++){

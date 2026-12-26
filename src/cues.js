@@ -3,6 +3,7 @@ import {tournament} from './gomoku.js'
 import {mosaic} from './beads.js'
 import {pinGames,volleys} from './pinball.js'
 import {orders,desks} from './workshops.js'
+import {lockSounds} from './escape.js'
 
 const flight=[
   [0,'swoop',.27,-.32,1.3],[.32,'magic'],[1.31,'door',.32,0,.72],
@@ -23,6 +24,8 @@ export function cues(room,a,b,play,chime){
       if(name==='magic')chime([76,83,88,92],.08,.1,t>6?.65:-.16)
       else play(name,vol,pan,speed)
     }
+  }else if(room==='escape'){
+    lockSounds(a,b,play)
   }else if(room==='gomoku'){
     contacts(tournament,a,b,({type,side,x})=>{
       if(type==='pick')play('bead',.213,side*.49,.63)

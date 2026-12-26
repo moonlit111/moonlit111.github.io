@@ -3,16 +3,17 @@ import {roomRig} from './residents.js'
 import {chessTable} from './gomoku.js'
 import {arcade,pinball} from './pinball.js'
 import {beadWorkshop} from './beads.js'
+import {escapeWorkshop} from './escape.js'
 import {pianoKeys,stationer,workstation} from './workshops.js'
 
 // Width, depth and wall height. The workbenches stay at their real scale.
 export const dimensions={
   beads:[9,7,5.75], piano:[12,8,7.5], deskmate:[9,9.5,6.25],
   aegis:[11.5,7,6], sql:[10,8.5,8], pinball:[12.5,10,6.5],
-  gomoku:[9.5,7.5,5.5], harmony:[13,8,7]
+  gomoku:[9.5,7.5,5.5], harmony:[13,8,7], escape:[10.5,8,6.5]
 }
 
-const roles=['beads','piano','deskmate','aegis','sql','pinball','gomoku','harmony']
+const roles=Object.keys(dimensions)
 // Cutaway rooms are built entirely from geometry in local units. The open
 // sides face +X and -Z. A project may place props anywhere on the work floor.
 export function furniture(g,index){
@@ -20,8 +21,8 @@ export function furniture(g,index){
   const {sin,cos,PI}=Math
   const dark=0x291832,oak=0x784132,maple=0xbe7445,edge=0x532c36,gold=0xf5ab46,
         paper=0xffdfa1,milk=0xfff3d9,brass=0xc87b32,blue=0x57ddfb
-  const colors=[0xd64b66,0x762e68,0x29837d,0x3058a4,0x26806c,0x963c8c,0xac323d,0xa84841]
-  const timber=[0x9d5034,0x67313a,0x7d463c,0x44405d,0x744038,0x4e3059,0x723031,0xbd6f46]
+  const colors=[0xd64b66,0x762e68,0x29837d,0x3058a4,0x26806c,0x963c8c,0xac323d,0xa84841,0x186c69]
+  const timber=[0x9d5034,0x67313a,0x7d463c,0x44405d,0x744038,0x4e3059,0x723031,0xbd6f46,0x513145]
   const accent=colors[index],trim=timber[index]
   const books=[0x269683,0xb33f4a,0x4768a1,0x9a5aaa,0xb47549,0x638d44,0xd78f32]
   function cylinder(x,y,z,r,h,color,n=12,m=0){
@@ -134,7 +135,7 @@ export function makeRoom(id,g,scale,offset){
   for(const z of [front-.135,7.135])box(midX,-.08,z,width+.57,.16,.27,oak,6)
   for(const x of [-4.64,right+.14])box(x,-.08,midZ,.27,.16,depth+.16,oak,6)
   function panel(w){
-    box(0,0,.12,w,height,.26,[0xab6859,0x73456b,0x548984,0x393e68,0x535f68,0x46316c,0xc79962,0xa8744c][index])
+    box(0,0,.12,w,height,.26,[0xab6859,0x73456b,0x548984,0x393e68,0x535f68,0x46316c,0xc79962,0xa8744c,0x354763][index])
     for(let i=0;i<w*2;i++){
       const x=-w/2+.25+i*.5
       box(x,0,-.06,.475,1.36,.1,trim)
@@ -181,7 +182,7 @@ export function makeRoom(id,g,scale,offset){
   })
   sunDust(g,rig)
   const candles={gomoku:[4.215,3.197],piano:[4.337,3.654],beads:[4.068,3.143],
-    pinball:[5.035,3.614],harmony:[4.132,3.088],deskmate:[1.864,2.65],aegis:[4.087,3.147]}
+    pinball:[5.035,3.614],harmony:[4.132,3.088],deskmate:[1.864,2.65],aegis:[4.087,3.147],escape:[1.84,4.14]}
   if(candles[id])sconce(g,rig,...candles[id])
   // Woven border and contrasting corner motifs.
   box(.25,.023,3.04,6.45,.025,4.6,edge)
@@ -363,6 +364,8 @@ export function makeRoom(id,g,scale,offset){
     cylinder(4.14,py+.476,5.918,.342,.071,gold)
     cylinder(4.14,py+.547,5.918,.088,.09,edge)
     for(let i=0;i<5;i++)box(3.873-i*.067,py+.21+i*.047,5.871,.127,.148,.127,0x408887)
+  }else if(id==='escape'){
+    escapeWorkshop(g,rig,table,cylinder)
   }else if(id==='pinball'){
     local(.51,3.42,-.22,()=>pinball(g,rig,table,cylinder))
     arcade(g,rig,stool,cylinder)

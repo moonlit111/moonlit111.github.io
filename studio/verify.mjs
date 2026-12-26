@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import {actorBase,pickBase,route} from '../src/actors.js'
 import {city} from '../src/model.js'
+import {castleEntrance} from '../src/castleMap.js'
+import {streetView} from '../src/street.js'
 import {dimensions} from '../src/rooms.js'
 import {projects} from '../src/pages.js'
 import {daylight} from '../src/clock.js'
@@ -9,7 +11,7 @@ import {moveLid} from '../src/flight.js'
 import {materialTile} from '../src/textures.js'
 import {match,tournament} from '../src/gomoku.js'
 import {patterns,mosaic,placement} from '../src/beads.js'
-import {shopLots,waterside,turrets,stalls} from '../src/lots.js'
+import {shopLots,projectLots,waterside,turrets,stalls} from '../src/lots.js'
 import {maxLights} from '../src/illumination.js'
 import {camera,reflectionScale,zoomFocus} from '../src/render.js'
 import {pinGames} from '../src/pinball.js'
@@ -72,7 +74,9 @@ function footprint([x,z,a],left,right,front,back){
   return {x:x+(left+right)*.5*c-(front+back)*.5*s,
     z:z+(left+right)*.5*s+(front+back)*.5*c,a,w:(right-left)*.5,d:(back-front)*.5}
 }
-const lots=[...shopLots,...waterside]
+const lots=[...projectLots,...waterside]
+assert.equal(projectLots.length,projects.length)
+assert(projects.length<castleEntrance && castleEntrance<pickBase)
 const project=(r,k)=>Math.abs(Math.cos(r.a-k))*r.w+Math.abs(Math.sin(r.a-k))*r.d
 function gap(a,b){
   return Math.max(...[a.a,b.a,a.a+Math.PI/2,b.a+Math.PI/2].map(k=>
@@ -86,7 +90,8 @@ for(const canopy of [true,false]){
   for(const [x,z,a] of stalls)plots.push(footprint([x,z,a],-1.88,1.88,-1.29,1.29))
   for(const [i,p] of plots.entries()){
     for(const [j,q] of plots.slice(0,i).entries()){
-      assert(gap(p,q)>.045,`Lots ${i} and ${j} overlap by ${-gap(p,q)}`)
+      const minimum=i<projectLots.length ? .62 : .045
+      assert(gap(p,q)>minimum,`Lots ${i} and ${j} have only ${gap(p,q)} clearance`)
     }
     for(const [x,z,r] of turrets){
       const u=x-p.x,v=z-p.z,c=Math.cos(p.a),s=Math.sin(p.a)
@@ -146,13 +151,32 @@ for(let i=0;i<4;i++){
   assert(lights.length>32 && lights.length+actors.people.length*2+3<=maxLights)
   for(const l of lights)assert(l.position.every(Number.isFinite) && l.radius>0)
   for(const [id,{start,end}] of homes.entries()){
-    const [x,z,yaw,w]=shopLots[id%4],side=id<4?-1:1
+    const [x,z,yaw,w]=projectLots[id]
     const c=Math.cos(yaw),s=Math.sin(yaw)
     for(let k=start;k<end;k+=7){
-      const dx=mesh[k]*side-x,dz=mesh[k+2]-z
+      const dx=mesh[k]-x,dz=mesh[k+2]-z
       const u=dx*c+dz*s,v=dz*c-dx*s
       assert.equal(Math.floor(mesh[k+6]/100),id+1)
       assert(Math.abs(u)<=w*.5+.71 && v>=-1.608 && v<=6.97,`Shop ${id} detail outside lot at ${u},${v}`)
+    }
+    // Include actual scenery, not just other roofs. Check the rear windows,
+    // foundations and projecting awning against foliage, lamps and steps.
+    for(let k=0;k<mesh.length;k+=7){
+      const y=mesh[k+1]
+      if(mesh[k+6]>=100 || y<.12 || y>5.7)continue
+      const dx=mesh[k]-x,dz=mesh[k+2]-z
+      if(Math.abs(dx)>9||Math.abs(dz)>9)continue
+      const u=Math.abs(dx*c+dz*s),v=dz*c-dx*s
+      const front=y>2.42 && y<3.51?-1.54:y>3.18?-.55:-.35
+      assert(u>w*.5+.28 || v<front || v>6.5,`Scenery enters shop ${id} at ${u},${y},${v}`)
+    }
+  }
+  for(const [w,h] of [[390,844],[375,667],[900,750],[1440,900],[844,390]]){
+    const {yaw,tilt,zoom,focus}=streetView(w,h,1)
+    const view=camera(w,h,yaw,tilt,zoom,w/2,h/2,focus)
+    for(const {anchor} of homes){
+      const [x,y]=view.project(...anchor)
+      assert(x>0 && x<w && y>0 && y<h,'Shop sign outside the initial street view')
     }
   }
   checkLayers(mesh,actors)
@@ -160,10 +184,14 @@ for(let i=0;i<4;i++){
   const materials=new Set()
   const glass=new Set(),trim=new Set()
   for(let j=6;j<mesh.length;j+=7){
+    // The lamp caps extend in to x = ±1.24. Keep the centre 2.4 m open.
+    if(mesh[j]<100 && Math.abs(mesh[j-6])<1.2 && mesh[j-4]<-2.1 && mesh[j-4]>-5.85){
+      assert(mesh[j-5]<.1,'Scenery blocks the footbridge')
+    }
     if(mesh[j]<actorBase)materials.add(mesh[j]%100)
     else assert((mesh[j]-actorBase)*16<actors.data.length)
-    if(mesh[j]===42 || mesh[j]===2){
-      const points=mesh[j]===42?glass:trim
+    if(mesh[j]===castleEntrance*100+42 || mesh[j]===2){
+      const points=mesh[j]===2?trim:glass
       points.add([mesh[j-6],mesh[j-5],mesh[j-4]].join(','))
     }
   }
@@ -211,8 +239,21 @@ for(let i=0;i<4;i++){
   }
 }
 assert.equal(new Set(projects.map(p=>dimensions[p.id].join(','))).size,projects.length)
-for(const {id} of projects){
+for(const {id,doors:links} of projects){
   const {mesh,actors,contacts,lights}=city(2,id)
+  if(id==='escape'){
+    const doors=new Set(),dials=new Set()
+    for(let k=6;k<mesh.length;k+=7){
+      const m=mesh[k]
+      if(m>=100 && m<actorBase)doors.add(Math.floor(m/100))
+    }
+    for(let k=12;k<actors.data.length;k+=16){
+      const target=actors.data[k]
+      if(target>0 && target<pickBase)dials.add(target)
+    }
+    assert.deepEqual(doors,new Set(links.map(link=>link.id)))
+    assert.deepEqual(dials,doors)
+  }
   if(id==='piano'){
     // The keys move, but the performance must not switch lights on or off.
     const sample=recital=>{

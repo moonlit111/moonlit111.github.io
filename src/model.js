@@ -1,13 +1,13 @@
 import {floorContacts} from './illumination.js'
-import {shopLots,waterside,turrets,stalls} from './lots.js'
-import {shopTrim,clockTrim} from './ornaments.js'
+import {projectLots,escapeLot,waterside,turrets,stalls} from './lots.js'
+import {shopTrim,clockTrim,brassKey} from './ornaments.js'
 import {hallTrim,roofTrim,avenue,towpaths,bayTrim} from './campus.js'
 import {actorBase,cast} from './actors.js'
 import {frozenCanal,frozenJet} from './ice.js'
 import {makeRide} from './pelican.js'
 import {installSeason} from './seasons.js'
 import {makeRoom} from './rooms.js'
-import {castleRooms,castleScale} from './castleMap.js'
+import {castleRooms,castleScale,castleEntrance} from './castleMap.js'
 import {makeCastle} from './castle.js'
 
 // The avenue runs along +Z. One unit is about one metre.
@@ -132,7 +132,7 @@ export function city(season,room=null,ride=null) {
     moulding(69.15,5.36,13.25,0x744563,1)
     moulding(69.18,5.18,13.13,ink)
     moulding(69.36,5,13,0xffc676,2)
-    face(edge,0x6755aa,1,42)
+    interactive(castleEntrance,()=>face(edge,0x6755aa,1,42))
     box(0,.59,68.94,6.6,.13,1.12,stone,1)
     for(const side of [-1,1]){
       box(side*3.46,.59,68.64,.86,1.32,1.23,stone,1)
@@ -281,7 +281,7 @@ export function city(season,room=null,ride=null) {
         }
         box(0,3.35,-.18,d+.4,.25,.28,wood)
       })
-      box(0,0,d/2,w+.18,.59,d+.22,stone,1)
+      box(0,-.08,d/2,w+.18,.67,d+.22,stone,1)
       box(0,3.2,d/2,w+.29,h-3.2,d+.6,paint,1)
       face([[-r-.1,h,-.33],[r+.1,h,-.33],[0,b,-.33]],paint,1,1)
       for(const side of [-1,1]){
@@ -306,7 +306,7 @@ export function city(season,room=null,ride=null) {
         glass(wx,4.22,-.48,w*.15,h-4.8,rand()>.24)
         box(wx,4.08,-.58,w*.2,.2,.32,wood)
       }
-      const col=[0xff9f31,0xffc258,0xeb83ed,0xff944e,0x75edff][style]
+      const col=[0xff9f31,0xffc258,0xeb83ed,0xff944e,0x75edff,0x6cebe2][style]
       for(let i of [-1,1]){
         let wx=i*w*.31
         box(wx,.46,-.08,w*.34,2.28,.24,ink)
@@ -323,7 +323,7 @@ export function city(season,room=null,ride=null) {
       arch(0,.1,-.32,1.21,2.8,wood)
       glass(0,1.37,-.35,.67,1,true)
       box(.38,1.1,-.48,.13,.13,.11,gold,2)
-      const fabric=[0xbe293c,0x287a86,0x782d90,0xa53156,0x225688][style]
+      const fabric=[0xbe293c,0x287a86,0x782d90,0xa53156,0x225688,0x136758][style]
       shopTrim({box,face,beam},building,h,w,fabric,snow)
       if(building){
         roofTrim({local,box,face,beam,cone},w,h,b,snow,building)
@@ -511,7 +511,7 @@ export function city(season,room=null,ride=null) {
     tower(a*15.3,71,0,2.28,15.2,9)
 
   }
-  interactive(9,()=>dial(0,18.3,69,3.35))
+  interactive(castleEntrance,()=>dial(0,18.3,69,3.35))
   entrance()
   hallTrim({beam,box,wall,face})
 
@@ -533,12 +533,13 @@ export function city(season,room=null,ride=null) {
     const main=w>20,n=main?80:19
     local(x,z,0,()=>{
       // Several scales of erosion give the headlands different profiles.
-      // Keep the lips of the two waterfalls flush with the canals.
+      // Keep the two waterfall lips flush with the canals, and cut back
+      // the front headland so the low footbridge has open sky underneath.
       const contour=Array.from({length:n},(_,i)=>{
         const t=tau*i/n
         const remote=Math.min(1,Math.max(0,(Math.abs(Math.abs(w*sin(t))-2.8-16)-.3)/4))
         const relief=.066*sin(5*t+.7)+.094*sin(3*t-.2)+.052*cos(9*t)+.042*sin(16*t-.7)+.041*(rand()-.5)
-        const lip=cos(t)>.7?remote:1
+        const lip=cos(t)>.7?Math.min(remote,Math.max(0,(Math.abs(w*sin(t))-7)/5)):1
         return main?1+lip*Math.max(-.043,relief+.082):1+.91*relief
       })
       const pt=(i,r,h)=>{
@@ -600,11 +601,18 @@ export function city(season,room=null,ride=null) {
   }
   // Two rows along the fountain lane. Record the exact triangle ranges for
   // picking and an anchor above each roof for keyboard-accessible signs.
-  function shop(id,x,z,angle,width,height,paint,roofColor,style){
+  function shop(id,height,paint,roofColor,style){
+    const [x,z,angle,width]=projectLots[id]
     building=id+1
     const start=cursor
     house(x,z,angle,width,height,paint,roofColor,style)
-    homes[id]={start,end:cursor,anchor:[x-3*sin(angle),height+width*.69,z+3*cos(angle)]}
+    const ridge=height+width*.69,isArcade=projectLots[id]===escapeLot
+    if(isArcade)local(x,z,angle,()=>{
+      box(0,ridge+.42,3,.18,1.42,.18,wood,6)
+      box(0,ridge+.83,3,.34,.23,.34,gold)
+      brassKey({box},0,ridge+2,3,.25)
+    })
+    homes[id]={start,end:cursor,anchor:[x-3*sin(angle),ridge+(isArcade?5.4:0),z+3*cos(angle)]}
     building=0
   }
   // Canal with falls and cobbled bridges. Animated strips flow down the cliffs.
@@ -642,12 +650,12 @@ export function city(season,room=null,ride=null) {
     house(...lot(waterside[1]),5.9,0xb37c61,0x563c77,1)
     house(...lot(waterside[2]),6.7,0x956995,0x77376a,3)
     const offset=a<0?0:4
-    shop(offset,  ...lot(shopLots[0]),6.5,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
-    shop(offset+1,...lot(shopLots[1]),5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
-    shop(offset+2,...lot(shopLots[2]),6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
-    shop(offset+3,...lot(shopLots[3]),6.3,0xfca35b,a<0?0xad4636:0x623668,3)
-    for(const [x,z,h] of [[4.06,3.55,3.47],[15.77,5.72,2.82],[15.78,11,2.34],[15.84,20.72,2.42],[22.87,8.35,4.27],[24.11,10.43,3.1],
-      [35.731,16.33,3.36],[35.4,26,4.41],[35,32,5],[34.65,37,6],[29.28,41.24,4.53],[18,46,3.28],[9,53,5],[4,53,4],[5.539,20.675,2.34]]){
+    shop(offset,  6.5,0xffce84,a<0?0x7355a9:0xc83a36,a<0?2:1)
+    shop(offset+1,5.9,0xffaf7b,a<0?0xa0445a:0x2d688f,a<0?0:4)
+    shop(offset+2,6.7,0xf5c990,a<0?0x28646d:0x8757a7,a<0?1:3)
+    shop(offset+3,6.3,0xfca35b,a<0?0xad4636:0x623668,3)
+    for(const [x,z,h] of [[3.89,3.82,2.86],[15.94,5.36,2.02],[16,10.32,1.85],[16,20.72,1.95],[22.87,8.35,4.27],[23.87,10.43,2.58],
+      [35.731,16.33,3.36],[35.4,26,4.41],[35,32,5],[34.65,37,6],[29.28,41.24,4.53],[18,46,2.74],[9,53,5],[4,53,4],[5.12,20.25,1.91]]){
       tree(a*x,z,h*(.84+.3*rand()))
     }
     for(let z of [1.765,10.8,18,22.657,36])lamp(a*4.7,z,z===36?3.2:0)
@@ -659,12 +667,13 @@ export function city(season,room=null,ride=null) {
       if(i%4===0){
         const w=1+rand(),h=.5+rand()*1.16,color=pick(leafColors)
         const u=38*sin(t)
-        if(Math.abs(u-19)>3.96)box(a*u,0,27-27*cos(t),w,h,1.5,color,5)
+        // Keep the front cliffs clear under both rows of houses.
+        if(Math.abs(u-19)>3.96 && (u>35 || cos(t)<0))box(a*u,0,27-27*cos(t),w,h,1.5,color,5)
       }
     }
     // Waterfront crenellations
     for(let j=0;j<19;j++){
-      if(j%7>3)continue
+      if(j%7>3 || j===3)continue
       const t=.65+j*.092
       local(a*38.9*sin(t),27-28*cos(t),a*t,()=>{
         box(0,0,0,3.9,.75,.9,stone,1)
@@ -720,11 +729,9 @@ export function city(season,room=null,ride=null) {
         if(Math.abs(z-14)<=2||Math.abs(z-29)<=2)continue
         box(19*a+e*2.7,.04,z,.53,.42,.94,0x95839f,1)
       }
-      for(let z of [14,29])for(let i=1;i<=3;i++)
-        box(a*19+e*(3.52+i*.31),0,z,.33,.62-i*.15,3.52,stone,1)
     }
-    // Rail with lanterns along the cliff edge
-    for(let i=0;i<11;i++){
+    // Leave the central span of the railing open for the island bridge.
+    for(let i=1;i<11;i++){
       const t=.03+i*.034
       local(a*40.9*sin(t),27-29.4*cos(t),a*t,()=>{
         box(0,0,0,.24,1.24,.24,wood)
@@ -794,6 +801,30 @@ export function city(season,room=null,ride=null) {
   towpaths({box,local,face},snow)
   avenue({local,box,face,wall,cone,beam},season)
   installSeason(season,{box,cone,local,rand,pick,face})
+  // The key shop sits beyond the end of the lane. Build it after the other
+  // seasonal scenery so its random details don't reshuffle the main island.
+  island(-1.6,-11.26,6.86,6.35,-.04,8.5)
+  cone(.54,-.22,-7.83,2.64,.24,2.59,stone,16,1)
+  cone(.54,.02,-7.83,2.59,.01,0,snow?0xc1dbff:rim,16,1)
+  for(let i=0;i<12;i++){
+    const z=-2.16-i*.34
+    box(0,-.116,z,3.46,.17,.33,i%2?0xa6603d:0x874631,6)
+    for(const a of [-1,1])box(a*1.25,.054,z,.077,.016,.075,gold)
+  }
+  for(const a of [-1,1]){
+    const x=a*1.58
+    box(x,-.45,-4.04,.28,.34,4.22,wood,6)
+    for(const y of [.37,.97])box(x,y,-4.04,.15,.13,4.07,snow?0xdeecff:rim)
+    for(const z of [-2.11,-3.98,-5.85]){
+      box(x,-.48,z,.25,1.67,.25,wood,6)
+      box(x,1.13,z,.34,.13,.34,gold)
+      if(z===-3.98)continue
+      box(x,1.26,z,.29,.45,.29,0xffcf6d,2)
+      cone(x,1.71,z,.34,.31,.05,slate,6)
+      light(x,1.48,z,2.5,0xffab4b,.72)
+    }
+  }
+  shop(8,6.61,0xf2bd7a,0x15756b,5)
   const actors=cast(season,{box,cone,face})
   if(cursor>vertices.length)throw Error('Vertex capacity exceeded')
   lid.rest=vertices.slice(lid.start,lid.end)

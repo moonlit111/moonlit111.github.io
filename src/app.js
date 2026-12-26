@@ -5,7 +5,7 @@ import {speakerBase} from './residents.js'
 import {dialogue} from './dialogue.js'
 import {dimensions} from './rooms.js'
 import {castleNav,castleView} from './castleNav.js'
-import {castleRoute,inHall,inTower,sharesRecital} from './castleMap.js'
+import {castleRoute,castleEntrance,inHall,inTower,sharesRecital} from './castleMap.js'
 import {entranceDuration,partnerDuration} from './grand.js'
 import {piece} from './keyboard.js'
 import {forecast} from './weather.js'
@@ -263,7 +263,9 @@ function highlight(id){
   if(id===hover)return
   hover=id
   if(id && id<pickBase)sound.point(id,id<5?-.22:.22)
-  if(castle.current)castle.highlight(id)
+  if(room==='escape'){
+    for(const a of $('room-info').querySelectorAll('[data-door]'))a.classList.toggle('active',Number(a.dataset.door)===id)
+  }else if(castle.current)castle.highlight(id)
   else houseSigns.highlight(id)
   world.classList.toggle('point',id>0)
   dirty=true
@@ -280,7 +282,7 @@ function pick(e,mode){
     return
   }
   const id=(gpu||cpu).hit(x,y)
-  return (street||id===9||id>=pickBase)?id:0
+  return (street||id===castleEntrance||id>=pickBase)?id:0
 }
 function roomView(){
   if(castle.current)return castleView(room,w,h,base)
@@ -290,7 +292,7 @@ function roomView(){
   const rise=(width*.58+depth*.82)*2.12+height*3.4+9
   const unit=portrait?Math.min(w/span,h/(rise*1.49)):Math.min(w*.64/span,h/rise)
   const tilt=room==='gomoku'?.726:room==='beads'?.745:room==='pinball'?.61:.56
-  return {yaw:-.61,tilt,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
+  return {yaw:room==='escape'?-.43:-.61,tilt,zoom:unit/base,focus:[2*(width-9),2*height-.9,41-2*depth]}
 }
 const boards={gomoku:tournament,beads:mosaic}
 const nextBoard={gomoku:0,beads:0}
@@ -585,7 +587,10 @@ world.onpointerup=e=>{
         fx.trigger(e.clientX/world.clientWidth,e.clientY/world.clientHeight,season)
         sound.magic(e.clientX/world.clientWidth*2-1)
       }
-    }else if(id===9)location.hash='castle'
+    }else if(room==='escape'){
+      // Both the 3D doors and the keyboard-accessible links open the same pages.
+      $('room-info').querySelector('[data-door="'+id+'"]')?.click()
+    }else if(id===castleEntrance)location.hash='castle'
     else if(id>=pickBase){
       talk.say((gpu||cpu).actors,id,room)
       dirty=true

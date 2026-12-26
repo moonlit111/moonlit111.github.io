@@ -51,7 +51,7 @@ for(const room of ['hall','tower',...projects.map(p=>p.id),null]){
   }
 }
 assert.deepEqual(names,new Set(Object.values(cast).flat().map(p=>p[0])))
-assert.equal(names.size,62)
+assert.equal(names.size,63)
 assert.equal(guests.size,22)
 for(const [name,role] of guests)assert.equal(visitors.get(name),role)
 const {actors}=city(2,'hall')

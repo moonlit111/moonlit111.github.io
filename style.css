@@ -159,6 +159,10 @@ h2 canvas{width:38px;height:38px}
 #room-info .actions{display:flex;flex-wrap:wrap;gap:12px}
 #room-info a{color:#ffe7a7;border:1px solid #cd9554;background:#342441;padding:4px 12px}
 #room-info a:hover{color:white;background:#664162}
+#room-info a[data-door]{display:block;padding:1px 0;background:none;border:0;color:#eddfef;font-size:.94em}
+#room-info a[data-door] span{display:inline-block;margin-right:.65em;color:#ffdd93;text-decoration:underline;text-underline-offset:3px}
+#room-info a[data-door="2"] span{color:#8aeaff}
+#room-info a[data-door]:is(:hover,:focus-visible,.active) span{color:#fff}
 @media(min-aspect-ratio:108/100){.inside .view{right:2vw;bottom:2vh}}
 @media(max-aspect-ratio:108/100){
  #room-info{top:auto;bottom:74px;right:6%;width:88%;max-height:29%;font-size:16px;line-height:1.55;padding:12px 0;transform:none}

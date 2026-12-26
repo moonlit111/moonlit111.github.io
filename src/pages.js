@@ -18,7 +18,13 @@ export const projects=[
   {id:'gomoku',short:'五子棋',name:'在线五子棋',stack:'Python',
     text:'Web 开发课程作品，支持在线对战和棋局复盘。'},
   {id:'harmony',short:'鸿蒙商城',name:'鸿蒙校园纸品店',stack:'ArkTS',
-    text:'软件工程课程作品，围绕校园纸品选购设计的鸿蒙商城。'}
+    text:'软件工程课程作品，围绕校园纸品选购设计的鸿蒙商城。'},
+  {id:'escape',short:'密室解谜馆',name:'密室解谜合集',repo:'EscapeRoomArcade',stack:'JavaScript · Canvas · sql.js',live:'进入游戏厅',
+    text:'在《逃脱本色》和《密室逃脱》里寻找线索、组合道具，解开机关。两款中文网页游戏，共 97 关。',
+    doors:[
+      {id:1,label:'金色机关门',name:'逃脱本色',path:'doors-and-rooms',levels:66},
+      {id:2,label:'蓝色星门',name:'密室逃脱',path:'room-break',levels:31}
+    ]}
 ]
 
 const posts=[
@@ -60,6 +66,11 @@ v = cy − scale × dot(point − center, up)</pre>
 ]
 
 const outside=(text,link)=>`<a href="${link}" target="_blank" rel="noopener">${text} ↗</a>`
+const liveProject=p=>'https://moonlit111.github.io/'+p.repo+'/'
+function entrances(p){
+  return p.doors.map(d=>`<a data-door="${d.id}" href="${liveProject(p)+d.path}/" target="_blank" rel="noopener">
+    <span>${d.name} ↗</span> ${d.label} · ${d.levels} 关</a>`).join('')
+}
 const about=`<article><div class="intro">
   <img src="assets/moon.svg" alt=""><div><h3>Qingzhuo Guo</h3><small>@moonlit111</small></div></div>
   <p>你好，我是 Moonlit111。这里收藏了我做的东西，也记录它们背后的实现方法。</p>
@@ -70,8 +81,8 @@ function projectList(filter,items=projects){
   return items.filter(p=>filter===0 || Boolean(p.repo)===(filter===1)).map(p=>`<article>
     <h3>${items.length===1?p.name:'<a href="#projects/'+p.id+'">'+p.name+' ›</a>'}</h3>
     <small>${p.repo?'公开仓库':'私有项目'}　${p.stack}</small>
-    <p>${p.text}</p>
-    ${p.repo?`<div class="actions">${outside('查看源码',profile+'/'+p.repo)}${p.live?outside(p.live,'https://moonlit111.github.io/'+p.repo+'/'):''}</div>`:''}
+    <p>${items.length===1 && p.doors?entrances(p):p.text}</p>
+    ${p.repo?`<div class="actions">${outside('查看源码',profile+'/'+p.repo)}${p.live?outside(p.live,liveProject(p)):''}</div>`:''}
     </article>`).join('')
 }
 

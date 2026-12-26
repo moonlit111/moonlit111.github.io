@@ -181,6 +181,7 @@ for(const step of [.016,.09,.31]){
   assert.equal(fire.laser,31)
   assert.equal(fire.burst??0,arcade.total('burst'))
   assert.equal(count('flight',9.1,step).bike,2)
+  assert.deepEqual(count('escape',30,step),{click:9,switch:3,stamp:3})
   const shop=rounds(orders,9)
   assert.equal(count('harmony',shop.end,step).stamp,9)
   assert.equal(count('harmony',shop.end,step).write,shop.total('write'))

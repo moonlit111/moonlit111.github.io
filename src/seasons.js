@@ -54,7 +54,7 @@ export function installSeason(s,{box,cone,local,rand,pick,face}){
         box(a*x,.035,z,1.62,.47,1.03,0x8a4432)
         for(let i=0;i<10;i++)flower(a*x+1.52*(rand()-.5),.51,z+.93*(rand()-.5),r*(.8+rand()),pick([0xff72b2,0xffcfda,0xe44974,0xfff690]))
       }else if(s===1){
-        if(z!==14.61)parasol(a*x,z,r*1.95)
+        if(z!==14.61 && z!==5.85)parasol(a*x,z,r*1.95)
       }else if(s===2){
         pumpkin(a*x,z,r)
         pumpkin(a*x+a*r,z-.73*r,r*.58)

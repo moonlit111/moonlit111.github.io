@@ -1,8 +1,8 @@
-// The same eight buildings run across a landscape screen or up a phone screen.
+// Frame the full lane, from the key shop across the bridge to the stairs.
 export function streetView(w,h,base){
   const wide=w/h>1.08
-  const unit=wide ? Math.min(w/53,h/40) : Math.min(w/36,h/51)
-  return {yaw:wide?-1.38:-.04,tilt:wide?.88:1.04,zoom:unit/base,focus:[0,5.6,16]}
+  const unit=wide ? Math.min(w/58,h/40) : Math.min(w/36,h/67)
+  return {yaw:wide?-1.44:-.04,tilt:wide?.91:1.04,zoom:unit/base,focus:[0,5.6,11]}
 }
 export function cameraPath(from,to,t){
   const r=t*t*t*(10+t*(-15+6*t))
@@ -49,7 +49,7 @@ export function passage(canvas,view,t){
 }
 
 export function signs(container,projects,highlight){
-  const links=projects.slice(0,8).map((p,id)=>{
+  const links=projects.map((p,id)=>{
     const a=document.createElement('a')
     a.className='marker'
     a.href='#projects/'+p.id
@@ -84,7 +84,7 @@ export function signs(container,projects,highlight){
         a.style.visibility=outside?'hidden':''
         if(outside)continue
         y=Math.max(topLimit+height,Math.min(h-20,y))
-        for(let k=0;k<8;k++){
+        for(let k=0;k<used.length;k++){
           if(!used.some(p=>Math.abs(p.x-anchorX)<p.half+half && Math.abs(y-p.y)<height-1))break
           y+=height
         }

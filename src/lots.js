@@ -1,11 +1,14 @@
 // Positive bank coordinates: storefront centre, yaw, width. The opposite
 // bank mirrors X and yaw. Keep a gap even at the projecting roof corners.
 export const shopLots=[
-  [8.15,1.93,-1.31,6.32],
-  [8.44,11.49,-1.52,6.32],
-  [8.34,19.84,-1.586,6.39],
-  [8.45,28.45,-1.688,6.26]
+  [7.96,2.1,-1.415,6.04],
+  [7.99,11.32,-1.559,5.9],
+  [7.94,19.84,-1.574,5.94],
+  [8.01,28.22,-1.636,5.86]
 ]
+// The last shop faces the footbridge on its own islet, without a mirrored twin.
+export const escapeLot=[0,-9.25,2.24,6.46]
+export const projectLots=[...[-1,1].flatMap(side=>shopLots.map(([x,z,a,w])=>[side*x,z,side*a,w])),escapeLot]
 export const waterside=[
   [27.95,23.68,-.08,6.76],
   [28.53,16.98,-2.96,6.6],

@@ -1,5 +1,7 @@
 // Views in each wing use [yaw, tilt, width, y, x, z, height].
 export const castleScale=1.65
+// Outdoor picks 1–14 belong to shops. Pedestrians start at 16.
+export const castleEntrance=15
 export const roofHeight=12.4
 export const floors={
   hall:'一层',library:'一层',lounge:'一层',stairs:'二层',gallery:'二层',office:'二层',
